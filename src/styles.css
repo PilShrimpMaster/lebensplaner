@@ -261,3 +261,19 @@ button.area-card:hover { border-color: var(--c); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 560px) { .stats:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- 3D-Stadt ---------- */
+.city3d { position: relative; margin-top: 14px; height: min(62vh, 560px); min-height: 340px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 10px 40px #0008; touch-action: none; }
+.city3d canvas { display: block; }
+.loading-city { display: grid; place-items: center; font-family: var(--type); color: #fff; background: linear-gradient(180deg, #1a1240, #b6386f); }
+.city-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.city-labels .city-label { position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform; }
+.city-label { display: flex; flex-direction: column; align-items: center; gap: 1px; border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); background: #0b0d1acc; color: #fff; padding: 3px 9px; border-radius: 9px; white-space: nowrap; font-size: 11px; line-height: 1.2; backdrop-filter: blur(4px); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 45%, transparent); cursor: pointer; user-select: none; }
+.city-label b { font-family: var(--display); font-weight: 400; font-size: 14px; letter-spacing: .05em; color: var(--c); }
+.city-label span { color: #ddd; }
+.city-label.on { background: color-mix(in srgb, var(--c) 35%, #0b0d1a); border-color: var(--c); }
+.city-label.alert span { color: #ffb4b4; }
+.place-panel { padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--c); animation: up .2s; }
+.place-panel .btn { margin-top: 10px; }
+.stadt .page-head .seg button { padding: 6px 10px; font-size: .8rem; }
+@media (max-width: 480px) { .city-label { font-size: 10px; padding: 2px 7px; } .city-label b { font-size: 12px; } .stadt .page-head { flex-wrap: wrap; } }

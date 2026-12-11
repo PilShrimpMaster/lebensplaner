@@ -5,8 +5,12 @@ Dein Leben als Krimiserie in Miami. Du bist Forensik-Analyst beim frei erfundene
 Arbeit landen in den **offiziellen Akten**, persönliche Ziele in Sport, Gesundheit und Privatleben
 verfolgst du als **private Ermittlungen**.
 
-Diese Version ist **Phase 1 (Fundament)**: eine vollständige, offline nutzbare Aufgaben-App mit
-Spielmechanik. Die begehbare 3D-Stadt folgt in Phase 2.
+Stand: **Phase 2 (Stadt)**. Zur offline nutzbaren Aufgaben-App mit Spielmechanik (Phase 1) kommt
+jetzt die 3D-Stadt im Tab „Stadt“: Miami als Diorama mit Tageszeit-Licht, Verkehr, Booten und
+Leuchtturm. An jedem Ort zeigen Marker die offenen Fälle; Antippen öffnet die Akten des Ortes.
+Vernachlässigte Lebensbereiche bekommen ein Gewitter, überfällige Fälle lassen das Blaulicht an der
+Wache blinken, und die Everglades-Hütte leuchtet, wenn private Ermittlungen laufen. Für schwache
+Handys gibt es „3D sparsam“ und eine flache „Karte“ (wird auch automatisch ohne WebGL genutzt).
 
 ## Was drin ist
 
