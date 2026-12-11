@@ -1,4 +1,4 @@
-/* LebenPlaner · CCPD – Miami-Noir-Look */
+/* A Slice of Life · CCPD – Miami-Noir-Look */
 :root {
   --bg: #0b0d1a;
   --bg2: #12152a;
@@ -65,7 +65,7 @@ h2 { font-size: 1.35rem; }
   .fab { bottom: 28px; right: 28px; }
 }
 .brand-badge { font-family: var(--display); font-size: 1.15rem; letter-spacing: .08em; color: var(--bg); background: var(--cyan); padding: 2px 8px; border-radius: 6px; box-shadow: 0 0 14px #35e0ff88; }
-.brand-name { font-family: var(--display); font-size: 1.5rem; letter-spacing: .06em; }
+.brand-name { font-family: var(--display); font-size: 1.32rem; letter-spacing: .05em; white-space: nowrap; }
 
 /* ---------- Hero / Briefing ---------- */
 .hero { position: relative; overflow: hidden; border-radius: 18px; min-height: 168px; display: flex; align-items: flex-end; margin-top: max(4px, env(safe-area-inset-top)); border: 1px solid var(--line); }

@@ -12,8 +12,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'LebenPlaner · CCPD',
-        short_name: 'LebenPlaner',
+        name: 'A Slice of Life',
+        short_name: 'Slice of Life',
         description: 'Dein Leben als Krimiserie in Miami: Aufgaben werden Fälle.',
         lang: 'de',
         start_url: './',

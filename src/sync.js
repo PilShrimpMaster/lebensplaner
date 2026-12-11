@@ -79,7 +79,7 @@ async function readGist(token, id) {
   return JSON.parse(text);
 }
 const writeGist = (token, id, box) => gh(token, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(box) } } }) });
-const createGist = async (token, box) => (await gh(token, '/gists', { method: 'POST', body: JSON.stringify({ description: 'LebenPlaner CCPD – verschlüsselter Sync', public: false, files: { [FILE]: { content: JSON.stringify(box) } } }) })).id;
+const createGist = async (token, box) => (await gh(token, '/gists', { method: 'POST', body: JSON.stringify({ description: 'A Slice of Life – verschlüsselter Sync', public: false, files: { [FILE]: { content: JSON.stringify(box) } } }) })).id;
 
 /* ---------- Ablauf ---------- */
 async function localData() {

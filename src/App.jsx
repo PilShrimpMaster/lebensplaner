@@ -90,7 +90,7 @@ export default function App() {
   return (
     <div className="app">
       <nav className="nav" aria-label="Hauptnavigation">
-        <div className="brand"><span className="brand-badge">{AGENCY.short}</span><span className="brand-name">LebenPlaner</span></div>
+        <div className="brand"><span className="brand-badge">{AGENCY.short}</span><span className="brand-name">A Slice of Life</span></div>
         {NAV.map(([k, l, i]) => (
           <button key={k} className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon name={i} size={20} /><span>{l}</span>

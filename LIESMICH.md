@@ -1,4 +1,6 @@
-# LebenPlaner · CCPD
+# A Slice of Life
+
+(Projektname im Code und Repository: LebenPlaner · CCPD)
 
 Dein Leben als Krimiserie in Miami. Du bist Forensik-Analyst beim frei erfundenen
 **Coral Coast Police Department (CCPD)**. Aufgaben sind Fälle: Pflichtaufgaben aus Schule und

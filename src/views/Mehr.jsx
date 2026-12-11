@@ -11,7 +11,7 @@ const download = (name, text) => {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
 
-const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=LebenPlaner%20Sync';
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=A%20Slice%20of%20Life%20Sync';
 
 function SyncCard() {
   const { toast } = useFx();
@@ -92,7 +92,7 @@ export default function Mehr({ settings, install }) {
       {install && (
         <section className="card">
           <h2>Als App installieren</h2>
-          <p className="muted small">Dann startet der LebenPlaner wie eine normale App und funktioniert offline.</p>
+          <p className="muted small">Dann startet A Slice of Life wie eine normale App und funktioniert offline.</p>
           <button className="btn primary" onClick={install}><Icon name="Download" /> Installieren</button>
         </section>
       )}
@@ -103,7 +103,7 @@ export default function Mehr({ settings, install }) {
         <h2>Daten und Backup</h2>
         <p className="muted small">Alles liegt nur auf diesem Gerät, in der Datenbank deines Browsers. Mach regelmäßig ein Backup, z. B. in iCloud Drive.</p>
         <div className="col">
-          <button className="btn primary" onClick={async () => { download(`lebensplaner-ccpd-${today()}.json`, await exportAll()); toast('Backup heruntergeladen'); }}><Icon name="DatabaseBackup" /> Backup herunterladen</button>
+          <button className="btn primary" onClick={async () => { download(`a-slice-of-life-${today()}.json`, await exportAll()); toast('Backup heruntergeladen'); }}><Icon name="DatabaseBackup" /> Backup herunterladen</button>
           <label className="btn"><Icon name="FileUp" /> Backup oder alte LebenPlaner-Datei laden<input type="file" accept=".json,application/json" hidden onChange={onFile} /></label>
           <button className="btn ghost" onClick={async () => setPersisted(await requestPersist())}><Icon name="ShieldCheck" /> Speicher dauerhaft schützen</button>
           {persisted !== null && <small className="muted">{persisted ? 'Der Browser löscht deine Daten nicht automatisch.' : 'Der Browser hat das abgelehnt. Installiere die App oder mach regelmäßig Backups.'}</small>}
@@ -125,7 +125,7 @@ export default function Mehr({ settings, install }) {
           : <div className="row"><span className="grow small">Wirklich alles löschen? Ohne Backup ist es weg.</span><button className="btn danger" onClick={async () => { await wipeAll(); setConfirmWipe(false); toast('Alle Daten gelöscht'); }}>Ja, löschen</button><button className="btn" onClick={() => setConfirmWipe(false)}>Abbrechen</button></div>}
       </section>
 
-      <p className="muted small center">LebenPlaner · {AGENCY.long} · Version 0.4 (Phase 4)<br />Alle Figuren und die Behörde sind frei erfunden.</p>
+      <p className="muted small center">A Slice of Life · {AGENCY.long} · Version 0.4 (Phase 4)<br />Alle Figuren und die Behörde sind frei erfunden.</p>
     </div>
   );
 }
