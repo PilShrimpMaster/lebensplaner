@@ -1,0 +1,316 @@
+// Stadtplan der 3D-Stadt: Straßenraster, Grundstücke, abwechslungsreiche Gebäude und Bäume.
+// Jedes Gebäude steht auf einem eigenen Grundstück innerhalb eines Blocks. Blöcke liegen zwischen
+// den Straßen, daher steht nichts auf der Straße und nichts ineinander.
+import { LAND, GLADES, S, w, rng } from './world3d.js';
+
+/* ---------- Küsten als Polygone (dieselbe Catmull-Rom-Kurve wie die 3D-Extrusion) ---------- */
+function catmull(p0, p1, p2, p3, t) {
+  const v0 = (p2 - p0) * 0.5, v1 = (p3 - p1) * 0.5, t2 = t * t, t3 = t2 * t;
+  return (2 * p1 - 2 * p2 + v0 + v1) * t3 + (-3 * p1 + 3 * p2 - 2 * v0 - v1) * t2 + v0 * t + p1;
+}
+function outline(pts, n = 12) {
+  const out = [], L = pts.length, P = i => pts[Math.max(0, Math.min(L - 1, i))];
+  for (let i = 0; i < L - 1; i++) for (let s = 0; s < n; s++) {
+    const t = s / n, a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
+    out.push([catmull(a[0], b[0], c[0], d[0], t), catmull(a[1], b[1], c[1], d[1], t)]);
+  }
+  out.push(pts[L - 1]);
+  return out;
+}
+export function inPoly(poly, x, y) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+let POLY;
+const polys = () => POLY || (POLY = { main: outline(LAND.mainland), glades: outline(GLADES), beach: outline(LAND.beach), key: outline(LAND.key) });
+const ring = (x, y, m) => [[x, y], [x - m, y - m], [x + m, y - m], [x - m, y + m], [x + m, y + m]];
+/** Liegt der Punkt (mit Abstand m) auf bebaubarem Festland, also nicht im Wasser und nicht in den Everglades? */
+export function urban(x, y, m = 0) {
+  const P = polys();
+  return x >= 104 && ring(x, y, m).every(([a, b]) => inPoly(P.main, a, b) && !inPoly(P.glades, a, b));
+}
+
+/* ---------- Raster und Hauptstraßen (Kartenpunkte) ---------- */
+export const G = 14, OX = 178, OY = 112, ST = 2.4, INSET = 1.8;
+/** Hauptstraßen liegen auf Rasterlinien: [x1, y1, x2, y2, Breite] */
+export const ROADS = [
+  [178, -84, 178, 350, 3.4],   // Nord-Süd-Autobahn
+  [108, 112, 248, 112, 2.8],   // Calle Ocho
+  [108, 196, 242, 196, 2.8],
+  [108, 56, 248, 56, 2.8],
+  [220, 154, 220, 300, 2.8],
+  [136, 154, 248, 154, 2.8],
+];
+// Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
+export const PLAZA = [205, 69, 226, 88];
+const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258]];
+const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
+const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
+
+/* ---------- Farben ---------- */
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+const TOWER = ['#c9d4e8', '#9fb3cf', '#d8e0ee', '#8aa0c0', '#b7c6de', '#e8e2d4', '#cfc6b8'];
+const GLASS = ['#7fb4d8', '#5c8fb8', '#9cc9e0', '#6aa5c9', '#88c0c8'];
+const PASTEL = ['#ffd1dc', '#b9f3e4', '#ffe7a8', '#cfe8ff', '#f7c6ff', '#fff3e0', '#d9f99d', '#fecaca'];
+const HAVANA = ['#ffb4a2', '#ffd166', '#06d6a0', '#8ecae6', '#f4a261', '#e9c46a', '#f28482', '#84dcc6'];
+const AWNING = ['#e63946', '#2a9d8f', '#1d3557', '#f4a261', '#ffffff'];
+const VILLA = ['#f2d0a9', '#f5e1c8', '#efd9b4', '#fbe8d3', '#e8c39e'];
+const TERRA = ['#c8553d', '#b5523b', '#d2693c', '#a84a32'];
+const HOUSE = ['#f5ede0', '#e8dccb', '#f2e3d5', '#dfe7ef', '#fde68a', '#bae6fd', '#fbcfe8', '#ffffff'];
+const ROOF = ['#6b7280', '#475569', '#8b5e3c', '#c8553d', '#2f6f73', '#94a3b8'];
+const NEON = ['#ff3d8b', '#35e0ff', '#b46cff', '#ffe066'];
+export const LEAF = ['#2fa36b', '#3fb37a', '#28935c', '#4cbf6b'];
+const TREE = ['#3f8f4e', '#4f9d4a', '#2f7d45', '#5aa84f', '#6bb35a', '#3c8a5a'];
+const MANGROVE = ['#2d5e3e', '#30663f', '#284f36'];
+
+const B0 = 0.6; // Unterkante der Gebäude (Land-Oberkante ≈ 0.65)
+
+/* ---------- Bausteine ----------
+ * Teil: [art, x, y, z, breite, höhe, tiefe, farbe, drehung]
+ * Arten: tw = Hochhaus (dichte Fenster), tc = runder Turm, hw = Haus (wenige Fenster),
+ *        bx = schlicht, hip = Walmdach, gab = Satteldach (First entlang z), neon = Leuchtband */
+function tower(P, x, z, fw, fd, H, r) {
+  const glass = r() < 0.35, col = pick(r, glass ? GLASS : TOWER), style = r();
+  let top, tw = fw, td = fd;
+  if (style < 0.22 && fw > 0.75 && Math.abs(fw - fd) < 0.35) {
+    const d = Math.min(fw, fd);
+    P.push(['tc', x, B0, z, d, H, d, col]);
+    P.push(['tc', x, B0 + H, z, d * 0.7, 0.25, d * 0.7, '#e5e7eb']);
+    top = B0 + H; tw = td = 0;
+  } else if (style < 0.55) {
+    const h1 = H * 0.55, h2 = H * 0.28, h3 = H * 0.17;
+    P.push(['tw', x, B0, z, fw, h1, fd, col], ['tw', x, B0 + h1, z, fw * 0.8, h2, fd * 0.8, col], ['tw', x, B0 + h1 + h2, z, fw * 0.58, h3, fd * 0.58, col]);
+    top = B0 + H; tw = fw * 0.58; td = fd * 0.58;
+  } else if (style < 0.75) {
+    // Sockel plus schlanker Turm
+    const hb = Math.min(1.2, H * 0.25);
+    P.push(['tw', x, B0, z, fw, hb, fd, pick(r, TOWER)], ['tw', x, B0 + hb, z, fw * 0.66, H - hb, fd * 0.66, col]);
+    top = B0 + H; tw = fw * 0.66; td = fd * 0.66;
+  } else {
+    P.push(['tw', x, B0, z, fw, H, fd, col], ['bx', x, B0 + H, z, fw * 0.55, 0.2, fd * 0.55, '#6b7280']);
+    top = B0 + H; tw = fw; td = fd;
+  }
+  if (tw && r() < 0.45) P.push(['neon', x, top - 0.14, z, tw + 0.04, 0.07, td + 0.04, pick(r, NEON)]);
+  if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.04, 0.6 + r() * 0.6, 0.04, '#9ca3af']);
+}
+
+function midrise(P, x, z, fw, fd, r) {
+  const H = 0.8 + Math.pow(r(), 1.3) * 2;
+  P.push(['tw', x, B0, z, fw, H, fd, pick(r, r() < 0.6 ? PASTEL : TOWER)]);
+  P.push(['bx', x, B0 + H, z, fw + 0.03, 0.05, fd + 0.03, '#f8fafc']);
+  if (r() < 0.6) P.push(['bx', x + (r() - 0.5) * fw * 0.4, B0 + H, z + (r() - 0.5) * fd * 0.4, fw * 0.25, 0.14, fd * 0.25, '#9ca3af']);
+}
+
+function rowHouse(P, x, z, fw, fd, r) {
+  const H = 0.36 + r() * 0.42;
+  P.push(['hw', x, B0, z, fw, H, fd, pick(r, HAVANA)]);
+  P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#fff7ed']);
+  if (r() < 0.45) { // Markise an einer Seite
+    const s = r() < 0.5 ? 1 : -1, ax = r() < 0.5;
+    P.push(['bx', ax ? x + s * (fw / 2 + 0.03) : x, B0 + 0.2, ax ? z : z + s * (fd / 2 + 0.03), ax ? 0.07 : fw * 0.8, 0.04, ax ? fd * 0.8 : 0.07, pick(r, AWNING)]);
+  }
+}
+
+/** Haus mit Dach; ridgeX = First entlang x */
+function house(P, x, z, fw, fd, H, wall, roof, kind, ridgeX) {
+  P.push(['hw', x, B0, z, fw, H, fd, wall]);
+  const rh = Math.min(fw, fd) * 0.55;
+  if (kind === 'hip') P.push(['hip', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
+  else if (kind === 'gab') P.push(ridgeX ? ['gab', x, B0 + H, z, fd + 0.08, rh, fw + 0.08, roof, Math.PI / 2] : ['gab', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
+  else P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#f1f5f9']);
+}
+
+/* ---------- Bäume ----------
+ * Palme: [x, z, höhe, richtung, neigung]  ·  Laubbaum: [x, z, kronenradius, farbe, boden] */
+const palm = (out, x, z, r, h = 0.8 + r() * 0.45) => out.push([x, z, h, r() * Math.PI * 2, 0.05 + r() * 0.18]);
+const tree = (out, x, z, r, s = 0.18 + r() * 0.1, cols = TREE) => out.push([x, z, s, pick(r, cols), B0 + 0.05]);
+
+/** Bäume locker auf einer Fläche verteilen (mit Mindestabstand) */
+function scatter(r, n, cx, cz, half, minD, put) {
+  const pts = [];
+  for (let k = 0; k < n * 6 && pts.length < n; k++) {
+    const x = cx + (r() * 2 - 1) * half, z = cz + (r() * 2 - 1) * half;
+    if (pts.every(([a, b]) => Math.hypot(a - x, b - z) > minD)) { pts.push([x, z]); put(x, z); }
+  }
+}
+
+/* ---------- Bezirke ---------- */
+const DIST = [['downtown', 234, 104, 28], ['downtown', 238, 136, 16], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
+const district = (x, y) => (DIST.find(([, cx, cy, rr]) => Math.hypot(x - cx, y - cy) < rr) || ['suburb'])[0];
+
+/* ---------- Miami Beach ---------- */
+const lerpEdge = (pts, y) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; if (y >= y1 && y <= y2) return x1 + (x2 - x1) * (y - y1) / (y2 - y1); } return pts[pts.length - 1][0]; };
+const BEACH_W = [[330, -160], [334, -60], [334, -40], [338, 20], [346, 80], [352, 130], [346, 196]];
+const BEACH_E = [[350, -160], [354, -60], [352, -40], [358, 30], [366, 90], [366, 150], [356, 204]];
+export const beachAt = (y, f) => { const a = lerpEdge(BEACH_W, y), b = lerpEdge(BEACH_E, y); return a + (b - a) * f; };
+
+let CACHE;
+/** Baut den ganzen Stadtplan einmal (deterministisch) */
+export function buildCity() {
+  if (CACHE) return CACHE;
+  const parts = [], palms = [], trees = [], streets = [], parks = [], built = new Set();
+  const seg = (x1, y1, x2, y2, width) => {
+    const [a, b] = w(x1, y1), [c, d] = w(x2, y2);
+    const len = Math.hypot(c - a, d - b);
+    streets.push([(a + c) / 2, (b + d) / 2, len, width / S, Math.atan2(d - b, c - a)]);
+  };
+
+  // Blöcke bebauen
+  for (let i = -6; i < 6; i++) for (let j = -14; j < 17; j++) {
+    const bx = OX + i * G, by = OY + j * G;
+    const x0 = bx + INSET, y0 = by + INSET, x1 = bx + G - INSET, y1 = by + G - INSET;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const r = rng(1000 + (i + 10) * 97 + (j + 10) * 7919);
+    if (KEEP.some(k => hitsRect(k, x0, y0, x1, y1))) continue;
+    if (![[x0, y0], [x1, y0], [x0, y1], [x1, y1], [cx, cy]].every(([a, b]) => urban(a, b, 0.6))) {
+      // Uferstreifen: nur Palmen auf dem Land, keine Häuser
+      if (x0 > 200) for (let k = 0; k < 4; k++) {
+        const mx = x0 + r() * (x1 - x0), my = y0 + r() * (y1 - y0);
+        if (urban(mx, my, 2.2)) { const [px, pz] = w(mx, my); palm(palms, px, pz, r, 0.8 + r() * 0.4); }
+      }
+      continue;
+    }
+    built.add(i + ',' + j);
+    const [X, Z] = w(cx, cy);
+    const I = (G - 2 * INSET) / S; // Innenmaß des Blocks in Welteinheiten (1.3)
+    const d = district(cx, cy);
+    const parkChance = { downtown: 0.06, midrise: 0.08, havana: 0.08, gables: 0.12, grove: 0.14, suburb: 0.13 }[d];
+
+    if (r() < parkChance) {
+      parks.push([X, Z, I + 0.12]);
+      const palmy = d === 'downtown' || d === 'havana' || d === 'midrise' ? 0.7 : 0.3;
+      scatter(r, 4 + Math.floor(r() * 4), X, Z, I / 2 - 0.15, 0.36, (x, z) => (r() < palmy ? palm(palms, x, z, r) : tree(trees, x, z, r, 0.16 + r() * 0.12)));
+      if (r() < 0.5) parts.push(['bx', X, B0, Z, 0.22, 0.12, 0.22, '#e5e7eb'], ['bx', X, B0 + 0.12, Z, 0.12, 0.1, 0.12, '#7dd3fc']); // Brunnen
+      continue;
+    }
+
+    if (d === 'downtown') {
+      const dd = Math.min(Math.hypot(cx - 234, cy - 104), Math.hypot(cx - 238, cy - 136) + 6);
+      const hMax = 2.5 + 7 * Math.max(0, 1 - dd / 30);
+      if (r() < 0.6) {
+        const f = I - 0.16 - r() * 0.2;
+        tower(parts, X, Z, f, f * (0.75 + r() * 0.25), hMax * (0.5 + r() * 0.5), r);
+      } else {
+        const alongX = r() < 0.5, half = I / 2;
+        for (const s of [-1, 1]) {
+          const lx = alongX ? X + s * half / 2 : X, lz = alongX ? Z : Z + s * half / 2;
+          tower(parts, lx, lz, (alongX ? half : I) - 0.14, (alongX ? I : half) - 0.14, hMax * (0.35 + r() * 0.5), r);
+        }
+      }
+    } else if (d === 'midrise') {
+      const n = r() < 0.5 ? 2 : 4, half = I / 2;
+      const lots = n === 2 ? (r() < 0.5 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+      for (const [sx, sz] of lots) {
+        const lw = sx ? half : I, ld = sz ? half : I;
+        midrise(parts, X + sx * half / 2, Z + sz * half / 2, lw - 0.14 - r() * 0.08, ld - 0.14 - r() * 0.08, r);
+      }
+    } else if (d === 'havana') {
+      const half = I / 2;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const lx = X + sx * half / 2, lz = Z + sz * half / 2;
+        if (r() < 0.14) { palm(palms, lx, lz, r, 0.7 + r() * 0.3); continue; }
+        rowHouse(parts, lx, lz, half - 0.1 - r() * 0.06, half - 0.1 - r() * 0.1, r);
+      }
+    } else if (d === 'gables') {
+      // Villa mit Walmdach, Pool und großen Bäumen; Lage im Block gespiegelt
+      const fx = r() < 0.5 ? 1 : -1, fz = r() < 0.5 ? 1 : -1;
+      const P = (ox, oz) => [X + ox * fx, Z + oz * fz];
+      const wall = pick(r, VILLA), roof = pick(r, TERRA);
+      const [mx, mz] = P(-0.18, -0.15); house(parts, mx, mz, 0.7, 0.5, 0.4 + r() * 0.08, wall, roof, 'hip');
+      if (r() < 0.7) { const [wx, wz] = P(0.06, 0.18); house(parts, wx, wz, 0.3, 0.42, 0.34, wall, roof, 'hip'); }
+      if (r() < 0.6) { const [px, pz] = P(0.42, -0.38); parts.push(['bx', px, B0, pz, 0.28, 0.07, 0.2, '#4fd1e8']); }
+      const [t1x, t1z] = P(0.45, 0.45); tree(trees, t1x, t1z, r, 0.2 + r() * 0.06);
+      const [t2x, t2z] = P(-0.45, 0.42); r() < 0.5 ? palm(palms, t2x, t2z, r) : tree(trees, t2x, t2z, r, 0.18);
+      if (r() < 0.5) { const [t3x, t3z] = P(0.45, 0.02); tree(trees, t3x, t3z, r, 0.15); }
+    } else {
+      // Grove und Vorstadt: zwei Grundstücke je Block, Haus vorn, Garten hinten
+      const grove = d === 'grove', alongX = r() < 0.5, half = I / 2;
+      for (const s of [-1, 1]) {
+        if (!grove && r() < 0.12) { // unbebautes Grundstück mit Bäumen
+          const lx = alongX ? X + s * half / 2 : X, lz = alongX ? Z : Z + s * half / 2;
+          tree(trees, lx, lz, r, 0.2); continue;
+        }
+        const dir = r() < 0.5 ? 1 : -1;
+        // Grundstück: quer (half) x längs (I); Haus am einen Ende, Garten am anderen
+        const across = alongX ? [X + s * half / 2, null] : [null, Z + s * half / 2];
+        const hx = alongX ? across[0] : X - dir * 0.28, hz = alongX ? Z - dir * 0.28 : across[1];
+        const gx = alongX ? across[0] : X + dir * 0.36, gz = alongX ? Z + dir * 0.36 : across[1];
+        const fa = 0.38 + r() * 0.12, fl = 0.4 + r() * 0.12;
+        const kinds = grove ? ['gab', 'gab', 'hip'] : ['gab', 'gab', 'hip', 'flat'];
+        house(parts, hx, hz, alongX ? fa : fl, alongX ? fl : fa, 0.26 + r() * 0.12, pick(r, HOUSE), pick(r, ROOF), pick(r, kinds), r() < 0.5);
+        const g = r();
+        if (g < (grove ? 0.55 : 0.4)) tree(trees, gx, gz, r, 0.16 + r() * 0.08);
+        else if (g < (grove ? 0.9 : 0.62)) palm(palms, gx, gz, r, 0.7 + r() * 0.3);
+        else if (g < (grove ? 1 : 0.8)) parts.push(['bx', gx, B0, gz, alongX ? 0.22 : 0.3, 0.07, alongX ? 0.3 : 0.22, '#4fd1e8']);
+      }
+    }
+  }
+
+  // Nebenstraßen: nur Rasterstücke, die an einen bebauten Block grenzen
+  for (let i = -6; i <= 6; i++) for (let j = -14; j <= 17; j++) {
+    const x = OX + i * G, y = OY + j * G;
+    for (const [x2, y2, n1, n2] of [[x + G, y, `${i},${j - 1}`, `${i},${j}`], [x, y + G, `${i - 1},${j}`, `${i},${j}`]]) {
+      if (!built.has(n1) && !built.has(n2)) continue;
+      const mx = (x + x2) / 2, my = (y + y2) / 2;
+      if (!urban(x, y, 0.5) || !urban(x2, y2, 0.5) || !urban(mx, my, 1)) continue;
+      if (KEEP.some(k => inRect(k, mx, my)) || onMajor(mx, my)) continue;
+      const ext = ST / 2;
+      seg(x - (x2 > x ? ext : 0), y - (y2 > y ? ext : 0), x2 + (x2 > x ? ext : 0), y2 + (y2 > y ? ext : 0), ST);
+    }
+  }
+  const minor = streets.length;
+  for (const [x1, y1, x2, y2, wd] of ROADS) seg(x1, y1, x2, y2, wd);
+
+  // Hauptwache: Vorplatz
+  {
+    const [x0, y0, x1, y1] = [206, 70, 234, 98];
+    const [a, b] = w(x0, y0), [c, d] = w(x1, y1);
+    parts.push(['bx', (a + c) / 2, B0, (b + d) / 2, c - a, 0.075, d - b, '#d6d0e0']);
+    const r = rng(5);
+    for (const [px, py] of [[228, 92], [210, 92], [230, 74], [230, 84]]) { const [x, z] = w(px, py); palm(palms, x, z, r, 0.9); }
+  }
+
+  // Miami Beach: Uferstraße, Art-déco-Hotels, Palmenstrand
+  {
+    const r = rng(51);
+    for (let y = -100; y < 192; y += 8) seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2);
+    for (let y = -76; y < 186; y += 12) {
+      const W = beachAt(y, 1) - beachAt(y, 0);
+      const fw = Math.min(11, 0.3 * W) / S, fd = (6.5 + r() * 2.5) / S, H = 0.7 + r() * 1.3;
+      const [x, z] = w(beachAt(y, 0.45), y), col = pick(r, PASTEL);
+      parts.push(['hw', x, B0, z, fw, H, fd, col], ['bx', x, B0 + H, z, fw + 0.04, 0.06, fd + 0.04, '#ffffff']);
+      if (r() < 0.45) parts.push(['hw', x + fw * 0.12, B0 + H, z, fw * 0.6, 0.3, fd * 0.7, col], ['bx', x + fw * 0.12, B0 + H + 0.3, z, fw * 0.64, 0.05, fd * 0.74, '#ffffff']);
+      if (r() < 0.5) for (const s of [-1, 1]) parts.push(['bx', x - fw / 2 - 0.08, B0 + 0.32, z + s * fd * 0.3, 0.12, 0.03, 0.14, pick(r, AWNING)]); // Vordächer
+      parts.push(['bx', x - fw / 2 - 0.02, B0, z, 0.06, H + 0.3, 0.2, '#ffffff']); // Mittelfinne zur Straße
+      parts.push(['neon', x, B0 + H - 0.1, z, fw + 0.05, 0.06, fd + 0.05, NEON[Math.abs(Math.floor(y / 12)) % 2]]);
+    }
+    for (let y = -80; y < 190; y += 5) { const yy = y + r() * 2; const [x, z] = w(beachAt(yy, 0.8 + r() * 0.06), yy); palm(palms, x, z, r, 1 + r() * 0.5); }
+  }
+
+  // Key Biscayne: Palmenwald ohne den Leuchtturm
+  {
+    const r = rng(81), P = polys();
+    scatter(r, 26, ...w(322, 248), 2.6, 0.45, (x, z) => {
+      const mx = x * S + 200, my = z * S + 150;
+      if (inPoly(P.key, mx, my) && ring(mx, my, 3).every(([a, b]) => inPoly(P.key, a, b)) && !inRect(KEEP[2], mx, my)) (r() < 0.75 ? palm(palms, x, z, r, 0.9 + r() * 0.4) : tree(trees, x, z, r, 0.2));
+    });
+  }
+
+  // Everglades: Mangroven
+  {
+    const r = rng(91), P = polys();
+    for (let k = 0; k < 160; k++) {
+      const x = -30 + r() * 125, y = 40 + r() * 300;
+      if (!inPoly(P.glades, x, y) || Math.hypot(x - 48, y - 150) < 9) continue;
+      const [wx, wz] = w(x, y); trees.push([wx, wz, 0.3 + r() * 0.4, pick(r, MANGROVE), 0.6]);
+    }
+  }
+
+  CACHE = { parts, palms, trees, streets, minor, parks };
+  return CACHE;
+}

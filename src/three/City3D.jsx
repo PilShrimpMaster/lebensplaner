@@ -4,7 +4,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
-import { LAND, GLADES, BRIDGES, ROADS, w, buildBuildings, buildPalms, buildMangroves, buildContainers, moodAt, sunPos } from './world3d.js';
+import { LAND, GLADES, BRIDGES, w, buildContainers, moodAt, sunPos } from './world3d.js';
+import { buildCity, ROADS, LEAF } from './cityplan.js';
 
 const tmp = new THREE.Object3D();
 const tmpColor = new THREE.Color();
@@ -27,66 +28,154 @@ function Land({ points, color, height = 0.5, y = 0 }) {
   return <mesh geometry={geo} position={[0, y, 0]} receiveShadow><meshStandardMaterial color={color} roughness={0.95} /></mesh>;
 }
 
-function windowTexture() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128);
-  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let y = 4; y < 124; y += 10) for (let x = 4; x < 60; x += 10) if (r() > 0.45) { g.fillStyle = r() > 0.8 ? '#9fe8ff' : '#ffd38a'; g.fillRect(x, y, 6, 6); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
-  return t;
+/* ---------- Geometrien und Materialien (einmal erzeugt, von allen Instanzen geteilt) ---------- */
+let GEO;
+function geos() {
+  if (GEO) return GEO;
+  const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
+  let cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8); cyl.translate(0, 0.5, 0); cyl = cyl.toNonIndexed(); cyl.computeVertexNormals(); // achteckig, flache Seiten für die Fenster
+  const hip = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); hip.rotateY(Math.PI / 4); hip.translate(0, 0.5, 0);
+  const tri = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 1)]);
+  const gab = new THREE.ExtrudeGeometry(tri, { depth: 1, bevelEnabled: false }); gab.translate(0, 0, -0.5);
+  const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
+  const trunk = new THREE.CylinderGeometry(0.035, 0.06, 1, 5); trunk.translate(0, 0.5, 0);
+  const leaf = new THREE.ConeGeometry(0.15, 1, 4); leaf.rotateZ(-Math.PI / 2); leaf.translate(0.5, 0, 0); leaf.scale(1, 0.22, 1); leaf.rotateZ(-0.5);
+  const crown = new THREE.IcosahedronGeometry(1, 1);
+  const stem = new THREE.CylinderGeometry(0.025, 0.04, 1, 5); stem.translate(0, 0.5, 0);
+  GEO = { box, cyl, hip, gab, flat, trunk, leaf, crown, stem };
+  return GEO;
 }
 
-function Buildings({ data, night }) {
-  const ref = useRef(); const neon = useRef();
-  const tex = useMemo(windowTexture, []);
-  const deco = useMemo(() => data.filter(b => b[6] === 'deco'), [data]);
+/** Fenster werden im Shader aus der Weltposition berechnet: gleich große Fenster an jedem Gebäude, nachts beleuchtet */
+function windowMaterial(dens) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  m.userData.uniforms = { uNight: { value: 0 }, uDens: { value: new THREE.Vector2(...dens) } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, m.userData.uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          mat4 wm = modelMatrix * instanceMatrix;
+        #else
+          mat4 wm = modelMatrix;
+        #endif
+        vWPos = (wm * vec4(transformed, 1.0)).xyz;
+        vWN = normalize(mat3(wm) * objectNormal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;\nuniform float uNight;\nuniform vec2 uDens;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float side = 1.0 - step(0.45, abs(vWN.y));
+          vec2 n2 = normalize(vWN.xz + vec2(1e-4));
+          vec2 cell = vec2(dot(vWPos.xz, vec2(-n2.y, n2.x)) * uDens.x, (vWPos.y - 0.66) * uDens.y);
+          vec2 f = fract(cell); vec2 id = floor(cell);
+          float win = step(0.24, f.x) * step(f.x, 0.76) * step(0.3, f.y) * step(f.y, 0.78) * side * step(0.5, cell.y);
+          float h = fract(sin(dot(vec3(id, floor(dot(vWPos.xz, n2) * 4.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.52, 0.68), win * 0.8);
+          vec3 wc = mix(vec3(1.0, 0.78, 0.45), vec3(0.62, 0.9, 1.0), step(0.82, h));
+          totalEmissiveRadiance += wc * win * step(0.4, h) * uNight * 1.4;
+        }`);
+  };
+  return m;
+}
+
+function Instances({ items, geometry, material, shadow, set }) {
+  const ref = useRef();
   useLayoutEffect(() => {
-    data.forEach(([x, z, wd, h, d, col], i) => {
-      tmp.position.set(x, 0.5 + h / 2, z); tmp.scale.set(wd, h, d); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
-      ref.current.setMatrixAt(i, tmp.matrix); ref.current.setColorAt(i, tmpColor.set(col));
-    });
-    ref.current.instanceMatrix.needsUpdate = true; ref.current.instanceColor.needsUpdate = true;
-    deco.forEach(([x, z, wd, h, d], i) => {
-      tmp.position.set(x, 0.5 + h + 0.04, z); tmp.scale.set(wd + 0.06, 0.08, d + 0.06); tmp.updateMatrix();
-      neon.current.setMatrixAt(i, tmp.matrix); neon.current.setColorAt(i, tmpColor.set(i % 2 ? '#ff3d8b' : '#35e0ff'));
-    });
-    neon.current.instanceMatrix.needsUpdate = true; neon.current.instanceColor.needsUpdate = true;
-  }, [data, deco]);
+    const m = ref.current; if (!m) return;
+    items.forEach((it, i) => { set(it, i); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); m.setColorAt(i, tmpColor); });
+    m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [items, set]);
+  if (!items.length) return null;
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={shadow} receiveShadow frustumCulled={false} />;
+}
+
+const setPart = ([, x, y, z, sx, sy, sz, col, rot = 0]) => { tmp.position.set(x, y, z); tmp.rotation.set(0, rot, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(sx, sy, sz); tmpColor.set(col); };
+
+function Buildings({ parts, night, shadow }) {
+  const g = geos();
+  const mats = useMemo(() => ({
+    tower: windowMaterial([5, 4.2]), house: windowMaterial([3.4, 3]),
+    plain: new THREE.MeshStandardMaterial({ roughness: 0.8 }), roof: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
+    neon: new THREE.MeshBasicMaterial({ toneMapped: false }),
+  }), []);
+  useEffect(() => {
+    mats.tower.userData.uniforms.uNight.value = night; mats.house.userData.uniforms.uNight.value = night;
+    mats.neon.color.setScalar(0.85 + night * 1.8);
+  }, [night, mats]);
+  const by = useMemo(() => { const o = {}; for (const p of parts) (o[p[0]] ||= []).push(p); return o; }, [parts]);
   return (
     <>
-      <instancedMesh ref={ref} args={[null, null, data.length]} castShadow receiveShadow>
-        <boxGeometry />
-        <meshStandardMaterial roughness={0.7} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.05 + night * 1.1} />
-      </instancedMesh>
-      <instancedMesh ref={neon} args={[null, null, deco.length]}>
-        <boxGeometry />
-        <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.4 + night * 2.2} toneMapped={false} />
-      </instancedMesh>
+      <Instances items={by.tw || []} geometry={g.box} material={mats.tower} shadow={shadow} set={setPart} />
+      <Instances items={by.tc || []} geometry={g.cyl} material={mats.tower} shadow={shadow} set={setPart} />
+      <Instances items={by.hw || []} geometry={g.box} material={mats.house} shadow={shadow} set={setPart} />
+      <Instances items={by.bx || []} geometry={g.box} material={mats.plain} shadow={shadow} set={setPart} />
+      <Instances items={by.hip || []} geometry={g.hip} material={mats.roof} shadow={shadow} set={setPart} />
+      <Instances items={by.gab || []} geometry={g.gab} material={mats.roof} shadow={shadow} set={setPart} />
+      <Instances items={by.neon || []} geometry={g.box} material={mats.neon} set={setPart} />
     </>
   );
 }
 
-function Palms({ data, kind = 'palm' }) {
-  const trunk = useRef(), crown = useRef();
-  useLayoutEffect(() => {
-    data.forEach(([x, z, s], i) => {
-      if (kind === 'palm') {
-        tmp.position.set(x, 0.5 + 0.6 * s, z); tmp.scale.set(s, s, s); tmp.rotation.set(0.08, i, 0.05); tmp.updateMatrix(); trunk.current.setMatrixAt(i, tmp.matrix);
-        tmp.position.set(x, 0.5 + 1.25 * s, z); tmp.scale.set(s, s * 0.5, s); tmp.updateMatrix(); crown.current.setMatrixAt(i, tmp.matrix);
-      } else {
-        tmp.position.set(x, 0.55 + 0.25 * s, z); tmp.scale.set(s, s * 0.7, s); tmp.rotation.set(0, i, 0); tmp.updateMatrix(); crown.current.setMatrixAt(i, tmp.matrix);
-      }
-    });
-    if (trunk.current) trunk.current.instanceMatrix.needsUpdate = true;
-    crown.current.instanceMatrix.needsUpdate = true;
-  }, [data, kind]);
+const UP = new THREE.Vector3(0, 1, 0), DIR = new THREE.Vector3();
+function Palms({ data, shadow }) {
+  const g = geos();
+  const mats = useMemo(() => ({ trunk: new THREE.MeshStandardMaterial({ color: '#8a6a45', roughness: 1 }), leaf: new THREE.MeshStandardMaterial({ flatShading: true, side: THREE.DoubleSide }) }), []);
+  const fronds = useMemo(() => data.flatMap((p, i) => Array.from({ length: 7 }, (_, k) => [p, i, k])), [data]);
+  const top = ([x, z, h, dirA, lean]) => [x + Math.sin(lean) * Math.cos(dirA) * h, 0.62 + Math.cos(lean) * h, z + Math.sin(lean) * Math.sin(dirA) * h];
+  const setTrunk = useMemo(() => ([x, z, h, dirA, lean]) => {
+    DIR.set(Math.sin(lean) * Math.cos(dirA), Math.cos(lean), Math.sin(lean) * Math.sin(dirA));
+    tmp.position.set(x, 0.62, z); tmp.quaternion.setFromUnitVectors(UP, DIR); tmp.scale.set(1, h, 1); tmpColor.set('#ffffff');
+  }, []);
+  const setFrond = useMemo(() => ([p, i, k]) => {
+    const [tx, ty, tz] = top(p);
+    tmp.position.set(tx, ty, tz); tmp.rotation.set(0, p[3] + k * (Math.PI * 2 / 7) + (i % 3) * 0.3, (k % 2) * 0.25); tmp.quaternion.setFromEuler(tmp.rotation);
+    const L = 0.32 + p[2] * 0.22; tmp.scale.set(L, L, L); tmpColor.set(LEAF[(i + k) % LEAF.length]);
+  }, []);
   return (
     <>
-      {kind === 'palm' && <instancedMesh ref={trunk} args={[null, null, data.length]} castShadow><cylinderGeometry args={[0.05, 0.08, 1.2, 5]} /><meshStandardMaterial color="#8a6a45" /></instancedMesh>}
-      <instancedMesh ref={crown} args={[null, null, data.length]} castShadow>
-        {kind === 'palm' ? <coneGeometry args={[0.6, 0.6, 7]} /> : <icosahedronGeometry args={[0.6, 0]} />}
-        <meshStandardMaterial color={kind === 'palm' ? '#2fa36b' : '#2d5e3e'} flatShading />
-      </instancedMesh>
+      <Instances items={data} geometry={g.trunk} material={mats.trunk} shadow={shadow} set={setTrunk} />
+      <Instances items={fronds} geometry={g.leaf} material={mats.leaf} shadow={shadow} set={setFrond} />
+    </>
+  );
+}
+
+function Trees({ data, shadow }) {
+  const g = geos();
+  const mats = useMemo(() => ({ stem: new THREE.MeshStandardMaterial({ color: '#6b4f32', roughness: 1 }), crown: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }) }), []);
+  const setStem = useMemo(() => ([x, z, s, , base]) => { tmp.position.set(x, base, z); tmp.rotation.set(0, 0, 0); tmp.quaternion.identity(); tmp.scale.set(1 + s, 0.12 + s * 0.8, 1 + s); tmpColor.set('#ffffff'); }, []);
+  const setCrown = useMemo(() => ([x, z, s, col, base], i) => {
+    tmp.position.set(x, base + 0.12 + s * 0.8 + s * 0.75, z); tmp.rotation.set(0, i, 0); tmp.quaternion.setFromEuler(tmp.rotation);
+    tmp.scale.set(s, s * 0.85, s); tmpColor.set(col);
+  }, []);
+  return (
+    <>
+      <Instances items={data} geometry={g.stem} material={mats.stem} shadow={shadow} set={setStem} />
+      <Instances items={data} geometry={g.crown} material={mats.crown} shadow={shadow} set={setCrown} />
+    </>
+  );
+}
+
+function Streets({ streets, minor, parks }) {
+  const g = geos();
+  const mats = useMemo(() => ({
+    minor: new THREE.MeshStandardMaterial({ color: '#8c8698', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }),
+    major: new THREE.MeshStandardMaterial({ color: '#5f5a6c', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+    line: new THREE.MeshBasicMaterial({ color: '#ffd166' }),
+    park: new THREE.MeshStandardMaterial({ color: '#6fbf73', roughness: 1 }),
+  }), []);
+  const lists = useMemo(() => ({ minor: streets.slice(0, minor), major: streets.slice(minor) }), [streets, minor]);
+  const setSeg = useMemo(() => y => ([x, z, len, wd, ang]) => { tmp.position.set(x, y, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len, 1, wd); tmpColor.set('#ffffff'); }, []);
+  const setLine = useMemo(() => ([x, z, len, wd, ang]) => { tmp.position.set(x, 0.668, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len, 1, 0.025); tmpColor.set('#ffffff'); }, []);
+  const setPark = useMemo(() => ([x, z, s]) => { tmp.position.set(x, 0.664, z); tmp.rotation.set(0, 0, 0); tmp.quaternion.identity(); tmp.scale.set(s, 1, s); tmpColor.set('#ffffff'); }, []);
+  const yMinor = useMemo(() => setSeg(0.66), [setSeg]), yMajor = useMemo(() => setSeg(0.663), [setSeg]);
+  return (
+    <>
+      <Instances items={lists.minor} geometry={g.flat} material={mats.minor} set={yMinor} />
+      <Instances items={lists.major} geometry={g.flat} material={mats.major} set={yMajor} />
+      <Instances items={lists.major.filter(s => s[3] > 0.3)} geometry={g.flat} material={mats.line} set={setLine} />
+      <Instances items={parks} geometry={g.flat} material={mats.park} set={setPark} />
     </>
   );
 }
@@ -111,30 +200,34 @@ function Bridge({ from, to }) {
   );
 }
 
-function Roads() {
-  return ROADS.map(([a, b, c, d], i) => {
-    const [x1, z1] = w(a, b), [x2, z2] = w(c, d);
-    const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(z2 - z1, x2 - x1);
-    return <mesh key={i} position={[(x1 + x2) / 2, 0.66, (z1 + z2) / 2]} rotation={[-Math.PI / 2, 0, -ang]} receiveShadow><planeGeometry args={[len, i === 0 ? 0.42 : 0.26]} /><meshStandardMaterial color="#8c8698" roughness={1} /></mesh>;
-  });
-}
-
+const CAR_COLORS = ['#ff3d8b', '#ffffff', '#35e0ff', '#ffd166', '#222222', '#e63946', '#94a3b8', '#06d6a0'];
 function Traffic({ night }) {
   const cars = useRef([]);
-  const [x1, z1] = w(...BRIDGES[0].from), [x2, z2] = w(...BRIDGES[0].to);
+  // Fahrwege: Brücken und Hauptstraßen, je zwei Spuren in Gegenrichtung
+  const list = useMemo(() => {
+    const paths = [
+      { a: w(...BRIDGES[0].from), b: w(...BRIDGES[0].to), y: 0.6, n: 6, lane: 0.13 },
+      { a: w(...BRIDGES[1].from), b: w(...BRIDGES[1].to), y: 0.6, n: 3, lane: 0.13 },
+      ...ROADS.map(([x1, y1, x2, y2, wd]) => ({ a: w(x1, y1), b: w(x2, y2), y: 0.7, n: wd > 3 ? 6 : 3, lane: wd / 8 / 4 })),
+    ];
+    const out = [];
+    paths.forEach((p, pi) => { for (let i = 0; i < p.n; i++) out.push({ ...p, dir: i % 2 ? 1 : -1, off: (i / p.n + pi * 0.37) % 1, speed: 0.025 + ((i * 7 + pi) % 5) * 0.006, len: Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) }); });
+    return out;
+  }, []);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     cars.current.forEach((m, i) => {
-      if (!m) return;
-      const dir = i % 2 ? 1 : -1; let p = ((t * 0.06 + i / 6) % 1); if (dir < 0) p = 1 - p;
-      m.position.set(x1 + (x2 - x1) * p, 0.6, z1 + (z2 - z1) * p + dir * 0.13);
-      m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      const c = list[i]; if (!m || !c) return;
+      let q = (t * c.speed * 12 / c.len + c.off) % 1; if (c.dir < 0) q = 1 - q;
+      const dx = (c.b[0] - c.a[0]) / c.len, dz = (c.b[1] - c.a[1]) / c.len;
+      m.position.set(c.a[0] + (c.b[0] - c.a[0]) * q - dz * c.dir * c.lane, c.y, c.a[1] + (c.b[1] - c.a[1]) * q + dx * c.dir * c.lane);
+      m.rotation.y = -Math.atan2(dz, dx);
     });
   });
-  return Array.from({ length: 6 }, (_, i) => (
+  return list.map((c, i) => (
     <mesh key={i} ref={el => (cars.current[i] = el)}>
-      <boxGeometry args={[0.4, 0.16, 0.2]} />
-      <meshStandardMaterial color={['#ff3d8b', '#ffffff', '#35e0ff', '#ffd166', '#222', '#e63946'][i]} emissive={i % 2 ? '#ff4040' : '#fff6d0'} emissiveIntensity={night * 1.5} />
+      <boxGeometry args={[0.3, 0.11, 0.14]} />
+      <meshStandardMaterial color={CAR_COLORS[i % CAR_COLORS.length]} emissive={c.dir > 0 ? '#ff4040' : '#fff6d0'} emissiveIntensity={night * 1.5} />
     </mesh>
   ));
 }
@@ -160,13 +253,17 @@ function Boats() {
 function Headquarters({ alarm, night }) {
   const [x, z] = w(PLACES[0].x, PLACES[0].y);
   const red = useRef(), blue = useRef();
+  const body = useMemo(() => { const m = windowMaterial([4.4, 4]); m.color.set('#e9eef7'); return m; }, []);
+  useEffect(() => { body.userData.uniforms.uNight.value = night; }, [night, body]);
   useFrame(({ clock }) => {
     if (!alarm) return; const on = Math.floor(clock.elapsedTime * 3) % 2;
     red.current.emissiveIntensity = on ? 4 : 0.2; blue.current.emissiveIntensity = on ? 0.2 : 4;
   });
   return (
     <group position={[x, 0.5, z]}>
-      <mesh position={[0, 2.2, 0]} castShadow><boxGeometry args={[2.6, 4.4, 2]} /><meshStandardMaterial color="#e9eef7" roughness={0.5} /></mesh>
+      <mesh position={[0, 2.2, 0]} castShadow material={body}><boxGeometry args={[2.6, 4.4, 2]} /></mesh>
+      <mesh position={[0, 0.35, 1.25]} castShadow><boxGeometry args={[1.8, 0.08, 0.5]} /><meshStandardMaterial color="#1b2340" /></mesh>
+      {[-0.8, 0.8].map(px => <mesh key={px} position={[px, 0.8, 1.35]}><boxGeometry args={[0.04, 1.6, 0.04]} /><meshStandardMaterial color="#cbd5e1" /></mesh>)}
       <mesh position={[0, 4.6, 0]}><boxGeometry args={[2.7, 0.35, 2.1]} /><meshStandardMaterial color="#35e0ff" emissive="#35e0ff" emissiveIntensity={0.6 + night * 2.5} toneMapped={false} /></mesh>
       <mesh position={[0, 0.6, 1.02]}><boxGeometry args={[1, 1.2, 0.05]} /><meshStandardMaterial color="#1b2340" /></mesh>
       <mesh position={[0.9, 5, 0]}><boxGeometry args={[0.06, 0.8, 0.06]} /><meshStandardMaterial color="#888" /></mesh>
@@ -221,7 +318,7 @@ function Cranes() {
 }
 
 function Marina() {
-  const [x, z] = w(230, 248);
+  const [x, z] = w(257, 250);
   return (
     <group position={[x, 0.42, z]}>
       {[0, 1, 2].map(i => <mesh key={i} position={[0.6, 0, -0.8 + i * 0.8]}><boxGeometry args={[2.2, 0.06, 0.18]} /><meshStandardMaterial color="#a07850" /></mesh>)}
@@ -323,9 +420,8 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
   const m = moodAt(hour);
   const sun = sunPos(hour);
   const controls = useRef();
-  const buildings = useMemo(buildBuildings, []);
-  const palms = useMemo(buildPalms, []);
-  const mangroves = useMemo(buildMangroves, []);
+  const city = useMemo(buildCity, []);
+  const shadow = quality === 'high';
   const containers = useMemo(buildContainers, []);
   const focus = selected ? PLACES.find(p => p.id === selected) : null;
   const { scene } = useThree();
@@ -347,10 +443,10 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Land points={LAND.key} color="#efdcae" />
       <Land points={LAND.port} color="#a9a4b6" height={0.4} />
       {BRIDGES.map((b, i) => <Bridge key={i} {...b} />)}
-      <Roads />
-      <Buildings data={buildings} night={m.night} />
-      <Palms data={palms} />
-      <Palms data={mangroves} kind="mangrove" />
+      <Streets streets={city.streets} minor={city.minor} parks={city.parks} />
+      <Buildings parts={city.parts} night={m.night} shadow={shadow} />
+      <Palms data={city.palms} shadow={shadow} />
+      <Trees data={city.trees} shadow={shadow} />
       <Containers data={containers} />
       <Cranes />
       <Marina />
