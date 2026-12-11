@@ -277,3 +277,11 @@ button.area-card:hover { border-color: var(--c); }
 .place-panel .btn { margin-top: 10px; }
 .stadt .page-head .seg button { padding: 6px 10px; font-size: .8rem; }
 @media (max-width: 480px) { .city-label { font-size: 10px; padding: 2px 7px; } .city-label b { font-size: 12px; } .stadt .page-head { flex-wrap: wrap; } }
+
+/* Beförderung */
+.promo-wrap { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, #ff3d8b33, #0b0d1acc 60%); animation: fade .35s both, out .5s ease-in 3.6s forwards; cursor: pointer; }
+.promo { text-align: center; padding: 26px 34px; border-radius: 18px; border: 2px solid var(--cyan, #35e0ff); background: #0b0d1ae6; box-shadow: 0 0 30px #35e0ff66, inset 0 0 24px #35e0ff22; animation: promo .6s cubic-bezier(.2, 1.4, .4, 1) both; max-width: 86vw; }
+.promo-kicker { font-family: var(--type); color: var(--cyan, #35e0ff); letter-spacing: .2em; text-transform: uppercase; font-size: .85rem; }
+.promo-title { font-family: var(--display); font-size: clamp(2.4rem, 9vw, 4rem); line-height: 1; margin: 8px 0; color: #fff; text-shadow: 0 0 18px #ff3d8b, 0 0 4px #ff3d8b; letter-spacing: .04em; }
+.promo-sub { color: #cbd5e1; font-size: .95rem; }
+@keyframes promo { from { transform: scale(.6) translateY(20px); opacity: 0; } }

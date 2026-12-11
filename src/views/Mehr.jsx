@@ -32,6 +32,7 @@ export default function Mehr({ settings, install }) {
         <h2>Profil</h2>
         <label className="field"><span>Dein Name im Revier</span><input defaultValue={settings.name} key={settings.name} onBlur={e => { if (e.target.value !== settings.name) saveSettings({ name: e.target.value.trim() }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} placeholder="z. B. Alex" /></label>
         <label className="toggle"><input type="checkbox" checked={settings.voice} onChange={e => saveSettings({ voice: e.target.checked })} /> Innere Stimme anzeigen</label>
+        <label className="toggle"><input type="checkbox" checked={settings.sound} onChange={e => saveSettings({ sound: e.target.checked })} /> Klänge (Stempel, Funk, Beförderung)</label>
         <label className="toggle"><input type="checkbox" checked={settings.vibrate} onChange={e => saveSettings({ vibrate: e.target.checked })} /> Vibration beim Abschließen</label>
         <label className="field inline"><span>Fälle auf dem Whiteboard</span>
           <select value={settings.briefingSize} onChange={e => saveSettings({ briefingSize: Number(e.target.value) })}>{[3, 4, 5, 7, 10].map(n => <option key={n} value={n}>{n}</option>)}</select>

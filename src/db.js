@@ -17,7 +17,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 export async function getMeta(key, fallback = null) { const r = await db.meta.get(key); return r ? r.value : fallback; }
 export const setMeta = (key, value) => db.meta.put({ key, value });
 
-export const DEFAULT_SETTINGS = { name: '', voice: true, vibrate: true, briefingSize: 3, onboarded: false, rewards: [], cityMode: 'auto' };
+export const DEFAULT_SETTINGS = { name: '', voice: true, vibrate: true, sound: true, briefingSize: 3, onboarded: false, rewards: [], cityMode: 'auto' };
 export async function getSettings() { return { ...DEFAULT_SETTINGS, ...(await getMeta('settings', {})) }; }
 export async function saveSettings(patch) { const s = await getSettings(); await setMeta('settings', { ...s, ...patch }); }
 

@@ -50,6 +50,11 @@ export const useFx = () => useContext(FxCtx);
 export function FxProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const [stamp, setStamp] = useState(null);
+  const [promo, setPromo] = useState(null);
+  const showPromotion = useCallback((data) => {
+    const key = Math.random(); setPromo({ ...data, key });
+    setTimeout(() => setPromo(p => (p && p.key === key ? null : p)), 4200);
+  }, []);
   const toast = useCallback((text, opts = {}) => {
     const id = Math.random();
     setToasts(t => [...t.slice(-2), { id, text, ...opts }]);
@@ -60,7 +65,7 @@ export function FxProvider({ children }) {
     setTimeout(() => setStamp(null), 1900);
   }, []);
   return (
-    <FxCtx.Provider value={{ toast, showStamp }}>
+    <FxCtx.Provider value={{ toast, showStamp, showPromotion }}>
       {children}
       <div className="toasts" aria-live="polite">
         {toasts.map(t => (
@@ -77,6 +82,15 @@ export function FxProvider({ children }) {
             <div className="stamp-xp">+{stamp.xp} XP{stamp.bonus ? ` · +${stamp.bonus} Bonus` : ''}</div>
           </div>
           {stamp.line && <div className="stamp-line">{stamp.line}</div>}
+        </div>
+      )}
+      {promo && (
+        <div className="promo-wrap" key={promo.key} onClick={() => setPromo(null)} role="status">
+          <div className="promo">
+            <div className="promo-kicker">{promo.kicker}</div>
+            <div className="promo-title">{promo.title}</div>
+            <div className="promo-sub">{promo.sub}</div>
+          </div>
         </div>
       )}
     </FxCtx.Provider>

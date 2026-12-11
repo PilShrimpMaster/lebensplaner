@@ -12,6 +12,11 @@ Vernachlässigte Lebensbereiche bekommen ein Gewitter, überfällige Fälle lass
 Wache blinken, und die Everglades-Hütte leuchtet, wenn private Ermittlungen laufen. Für schwache
 Handys gibt es „3D sparsam“ und eine flache „Karte“ (wird auch automatisch ohne WebGL genutzt).
 
+Phase 3 (Spielgefühl, begonnen): Die Stadt ist ein Straßenraster mit eigenen Grundstücken und
+Bezirkstypen (Hochhäuser, Reihenhäuser, Villen, Bungalows, Parks, Palmen und Laubbäume). Nachts leuchten
+Fenster und Neon. Klänge werden im Browser erzeugt (Stempel, Funk, Beförderungsfanfare) und lassen sich
+unter „Mehr“ abschalten. Bei neuem Level oder Rang erscheint eine Beförderung.
+
 ## Was drin ist
 
 - **Briefing** mit den Fällen des Tages, innerer Stimme, Verdachtsdruck und innerer Unruhe

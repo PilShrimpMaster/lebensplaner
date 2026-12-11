@@ -4,7 +4,8 @@ import { AREAS, AREA_KEYS, TYPES, EFFORT, FILES } from '../logic/world.js';
 import { WD, today, dow } from '../logic/dates.js';
 import { caseXP } from '../logic/game.js';
 import { db, createCase, updateCase, deleteCase, toggleStep, reopenCase, uid, blankCase } from '../db.js';
-import { useComplete } from '../hooks.js';
+import { useComplete, usePromotion, snapshot } from '../hooks.js';
+import { playTick } from '../logic/sound.js';
 import { useFx } from './ui.jsx';
 
 const REC_KINDS = [
@@ -17,6 +18,7 @@ export default function CaseSheet({ value, onClose }) {
   const [stepText, setStepText] = useState('');
   const complete = useComplete();
   const { toast } = useFx();
+  const promote = usePromotion();
   const isNew = value && !value.id;
 
   useEffect(() => { setC(value ? { ...blankCase(), ...value, steps: [...(value.steps || [])] } : null); setStepText(''); }, [value]);
@@ -42,8 +44,10 @@ export default function CaseSheet({ value, onClose }) {
   const addStep = () => { const t = stepText.trim(); if (!t) return; set({ steps: [...c.steps, { id: uid(), title: t, done: false }] }); setStepText(''); };
   const flipStep = async s => {
     if (isNew) { set({ steps: c.steps.map(x => x.id === s.id ? { ...x, done: !x.done } : x) }); return; }
+    const before = await snapshot();
     const r = await toggleStep(c.id, s.id);
     set({ steps: c.steps.map(x => x.id === s.id ? { ...x, done: !x.done } : x) });
+    if (r) { playTick(); promote(before); }
     if (r) toast(`Spur gesichert: +${r.xp} XP${r.bonus ? ' und Balance-Bonus' : ''}`);
   };
 

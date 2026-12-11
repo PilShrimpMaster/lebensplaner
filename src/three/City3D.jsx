@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, w, buildContainers, moodAt, sunPos } from './world3d.js';
@@ -461,6 +462,12 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
         minPolarAngle={0.25} maxPolarAngle={1.2} screenSpacePanning={false} />
       <CameraRig focus={focus} controls={controls} />
       <LabelProjector labels={labels} stats={stats} />
+      {quality === 'high' && (
+        <EffectComposer multisampling={0}>
+          <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.35 + m.night * 0.9} />
+          <Vignette offset={0.35} darkness={0.45} />
+        </EffectComposer>
+      )}
     </>
   );
 }
