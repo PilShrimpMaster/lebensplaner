@@ -30,7 +30,7 @@ export default function Mehr({ settings, install }) {
 
       <section className="card">
         <h2>Profil</h2>
-        <label className="field"><span>Dein Name im Revier</span><input value={settings.name} onChange={e => saveSettings({ name: e.target.value })} placeholder="z. B. Alex" /></label>
+        <label className="field"><span>Dein Name im Revier</span><input defaultValue={settings.name} key={settings.name} onBlur={e => { if (e.target.value !== settings.name) saveSettings({ name: e.target.value.trim() }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} placeholder="z. B. Alex" /></label>
         <label className="toggle"><input type="checkbox" checked={settings.voice} onChange={e => saveSettings({ voice: e.target.checked })} /> Innere Stimme anzeigen</label>
         <label className="toggle"><input type="checkbox" checked={settings.vibrate} onChange={e => saveSettings({ vibrate: e.target.checked })} /> Vibration beim Abschließen</label>
         <label className="field inline"><span>Fälle auf dem Whiteboard</span>

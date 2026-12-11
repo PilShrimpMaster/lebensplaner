@@ -20,13 +20,17 @@ export const Bar = ({ pct, color }) => <div className="bar"><i style={{ width: `
 
 export function Sheet({ open, onClose, title, children, footer }) {
   const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // Nur beim Öffnen fokussieren: onClose ist oft eine neue Funktion pro Render,
+  // sonst würde jedes Neuzeichnen (z. B. nach jedem Tastendruck) den Fokus aus Eingabefeldern ziehen.
   useEffect(() => {
     if (!open) return;
-    const k = e => { if (e.key === 'Escape') onClose(); };
+    const k = e => { if (e.key === 'Escape') closeRef.current(); };
     window.addEventListener('keydown', k);
-    ref.current && ref.current.focus();
+    if (ref.current && !ref.current.contains(document.activeElement)) ref.current.focus();
     return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="sheet-wrap" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
