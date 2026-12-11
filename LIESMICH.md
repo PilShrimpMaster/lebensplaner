@@ -17,6 +17,18 @@ Bezirkstypen (Hochhäuser, Reihenhäuser, Villen, Bungalows, Parks, Palmen und L
 Fenster und Neon. Klänge werden im Browser erzeugt (Stempel, Funk, Beförderungsfanfare) und lassen sich
 unter „Mehr“ abschalten. Bei neuem Level oder Rang erscheint eine Beförderung.
 
+Phase 4 (Ausbau):
+- **Sync zwischen Geräten:** Unter „Mehr → Geräte verbinden“ einen GitHub-Token mit nur dem Recht
+  „gist“ eintragen und ein eigenes Sync-Passwort wählen. Die Daten werden im Browser verschlüsselt
+  (AES-GCM, Schlüssel aus dem Passwort) und in einem geheimen Gist abgelegt. Auf jedem Gerät denselben
+  Token und dasselbe Passwort eingeben. Abgleich beim Start und kurz nach jeder Änderung; der neueste
+  Stand je Akte gewinnt, Löschungen werden mit übertragen.
+- **Wachsende Stadt:** 11 Freischaltungen nach Level und Ortsrang (Laternen, Strandschirme, Marina,
+  Laufbahn, Hubschrauber, Campusturm, Pier, Wolkenkratzer, Luftschiff, Roller, Boot). Baustellen zeigen,
+  wo noch etwas entsteht.
+- **Fahrmodus:** Mit dem Roller auf Straßen und Brücken, mit dem Boot auf dem Wasser. Steuerung per
+  Pfeiltasten/WASD oder Knöpfen auf dem Handy. In der Nähe eines Ortes lassen sich seine Akten öffnen.
+
 ## Was drin ist
 
 - **Briefing** mit den Fällen des Tages, innerer Stimme, Verdachtsdruck und innerer Unruhe

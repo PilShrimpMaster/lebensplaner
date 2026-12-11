@@ -285,3 +285,24 @@ button.area-card:hover { border-color: var(--c); }
 .promo-title { font-family: var(--display); font-size: clamp(2.4rem, 9vw, 4rem); line-height: 1; margin: 8px 0; color: #fff; text-shadow: 0 0 18px #ff3d8b, 0 0 4px #ff3d8b; letter-spacing: .04em; }
 .promo-sub { color: #cbd5e1; font-size: .95rem; }
 @keyframes promo { from { transform: scale(.6) translateY(20px); opacity: 0; } }
+
+.steps-list { padding-left: 1.2em; margin: 6px 0 12px; display: grid; gap: 4px; }
+.steps-list a { color: var(--cyan, #35e0ff); }
+.warn-text { color: #ffb4a2; }
+
+/* Fahrmodus */
+.drive-ui { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.drive-ui > * { pointer-events: auto; }
+.drive-exit { position: absolute; top: 10px; left: 10px; }
+.drive-near { position: absolute; top: 10px; right: 10px; max-width: 60%; }
+.pads { position: absolute; bottom: 12px; display: flex; gap: 10px; }
+.pads.left { left: 12px; } .pads.right { right: 12px; }
+.pad { width: 58px; height: 58px; border-radius: 50%; border: 2px solid #ffffff55; background: #0b0d1aa6; color: #fff; font-size: 1.3rem; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(4px); }
+.pad:active { background: #ff3d8b99; border-color: #ff3d8b; }
+.city-labels.driving .city-label span { display: none; }
+.drive-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+.unlocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.unlock { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--card, #151a33); border: 1px solid #ffffff14; }
+.unlock.off { opacity: .55; }
+.unlock b { display: block; }
+.unlock .need { font-size: .8rem; color: var(--cyan, #35e0ff); }

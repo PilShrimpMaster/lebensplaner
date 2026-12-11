@@ -1,7 +1,7 @@
 // Stadtplan der 3D-Stadt: Straßenraster, Grundstücke, abwechslungsreiche Gebäude und Bäume.
 // Jedes Gebäude steht auf einem eigenen Grundstück innerhalb eines Blocks. Blöcke liegen zwischen
 // den Straßen, daher steht nichts auf der Straße und nichts ineinander.
-import { LAND, GLADES, S, w, rng } from './world3d.js';
+import { LAND, GLADES, BRIDGES, S, w, rng } from './world3d.js';
 
 /* ---------- Küsten als Polygone (dieselbe Catmull-Rom-Kurve wie die 3D-Extrusion) ---------- */
 function catmull(p0, p1, p2, p3, t) {
@@ -47,7 +47,11 @@ export const ROADS = [
 ];
 // Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
 export const PLAZA = [205, 69, 226, 88];
-const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258]];
+// Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [235, 99, 247, 111] };
+export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
+export const TRACK = [314, 250];
+const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258], RESERVED.campus, RESERVED.skyline];
 const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
 const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
@@ -166,6 +170,7 @@ export function buildCity() {
     const x0 = bx + INSET, y0 = by + INSET, x1 = bx + G - INSET, y1 = by + G - INSET;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const r = rng(1000 + (i + 10) * 97 + (j + 10) * 7919);
+    if (hitsRect(RESERVED.campus, x0, y0, x1, y1) || hitsRect(RESERVED.skyline, x0, y0, x1, y1)) { built.add(i + ',' + j); continue; }
     if (KEEP.some(k => hitsRect(k, x0, y0, x1, y1))) continue;
     if (![[x0, y0], [x1, y0], [x0, y1], [x1, y1], [cx, cy]].every(([a, b]) => urban(a, b, 0.6))) {
       // Uferstreifen: nur Palmen auf dem Land, keine Häuser
@@ -297,7 +302,7 @@ export function buildCity() {
     const r = rng(81), P = polys();
     scatter(r, 26, ...w(322, 248), 2.6, 0.45, (x, z) => {
       const mx = x * S + 200, my = z * S + 150;
-      if (inPoly(P.key, mx, my) && ring(mx, my, 3).every(([a, b]) => inPoly(P.key, a, b)) && !inRect(KEEP[2], mx, my)) (r() < 0.75 ? palm(palms, x, z, r, 0.9 + r() * 0.4) : tree(trees, x, z, r, 0.2));
+      if (inPoly(P.key, mx, my) && ring(mx, my, 3).every(([a, b]) => inPoly(P.key, a, b)) && !inRect(KEEP[2], mx, my) && Math.hypot(mx - TRACK[0], my - TRACK[1]) > 12) (r() < 0.75 ? palm(palms, x, z, r, 0.9 + r() * 0.4) : tree(trees, x, z, r, 0.2));
     });
   }
 
@@ -313,4 +318,23 @@ export function buildCity() {
 
   CACHE = { parts, palms, trees, streets, minor, parks };
   return CACHE;
+}
+
+/* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
+export function makeDriveRules(city) {
+  const P = polys();
+  const segs = city.streets.map(([x, z, len, wd, ang]) => ({ x, z, hl: len / 2 + 0.05, hw: wd / 2 + 0.06, c: Math.cos(ang), s: Math.sin(ang) }));
+  for (const b of BRIDGES) {
+    const [x1, z1] = w(...b.from), [x2, z2] = w(...b.to), ang = Math.atan2(z2 - z1, x2 - x1);
+    segs.push({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, hl: Math.hypot(x2 - x1, z2 - z1) / 2 + 0.3, hw: 0.3, c: Math.cos(ang), s: Math.sin(ang), bridge: true });
+  }
+  const [p0x, p0z] = w(PLAZA[0], PLAZA[1]), [p1x, p1z] = w(234, 98);
+  const onRoad = (x, z) => (x >= p0x && x <= p1x && z >= p0z && z <= p1z) || segs.some(g => {
+    const dx = x - g.x, dz = z - g.z;
+    return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;
+  });
+  const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
+  const land = (mx, my) => inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= 266 && mx <= 308 && my >= 116 && my <= 136);
+  const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
+  return { onRoad, onWater, onBridge };
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon, useFx } from '../components/ui.jsx';
 import { saveSettings, exportAll, importAll, wipeAll, loadDemo, requestPersist } from '../db.js';
 import { today } from '../logic/dates.js';
+import { getSyncConfig, setSyncConfig, syncNow } from '../sync.js';
 import { AGENCY } from '../logic/world.js';
 
 const download = (name, text) => {
@@ -9,6 +10,55 @@ const download = (name, text) => {
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
+
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=LebenPlaner%20Sync';
+
+function SyncCard() {
+  const { toast } = useFx();
+  const [cfg, setCfg] = useState(getSyncConfig);
+  const [token, setToken] = useState('');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const run = async (next) => {
+    setBusy(true);
+    try {
+      if (next) setSyncConfig(next);
+      const r = await syncNow();
+      toast(`Abgeglichen: ${r.cases} Akten auf allen Geräten`);
+      setToken(''); setPass('');
+    } catch (e) {
+      toast(e.message);
+      if (next && !getSyncConfig()?.gistId && !getSyncConfig()?.lastSync) setSyncConfig(null);
+    } finally { setBusy(false); setCfg(getSyncConfig()); }
+  };
+  if (!cfg) return (
+    <section className="card">
+      <h2>Geräte verbinden</h2>
+      <p className="muted small">Gleicht deine Akten zwischen Handy und PC ab. Die Daten werden auf dem Gerät mit deinem Passwort verschlüsselt und in einem geheimen Gist in deinem GitHub-Konto abgelegt. Kostenlos, ohne Server.</p>
+      <ol className="muted small steps-list">
+        <li><a href={TOKEN_URL} target="_blank" rel="noreferrer">Token bei GitHub erstellen</a>: nur das Häkchen „gist“, Ablaufdatum nach Wunsch, dann „Generate token“.</li>
+        <li>Token hier einfügen und ein eigenes Sync-Passwort ausdenken.</li>
+        <li>Auf dem zweiten Gerät denselben Token und dasselbe Passwort eingeben.</li>
+      </ol>
+      <label className="field"><span>GitHub-Token</span><input type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value.trim())} placeholder="ghp_…" /></label>
+      <label className="field"><span>Sync-Passwort (mind. 8 Zeichen)</span><input type="password" autoComplete="new-password" value={pass} onChange={e => setPass(e.target.value)} /></label>
+      <button className="btn primary" disabled={busy || token.length < 20 || pass.length < 8} onClick={() => run({ token, pass })}><Icon name="RefreshCw" /> {busy ? 'Verbinde …' : 'Verbinden und abgleichen'}</button>
+      <p className="muted small">Das Passwort kann niemand zurücksetzen. Ohne es lassen sich die Daten im Gist nicht lesen, auch nicht von GitHub.</p>
+    </section>
+  );
+  return (
+    <section className="card">
+      <h2>Geräte verbinden</h2>
+      <p className="small">{cfg.lastSync ? `Zuletzt abgeglichen: ${new Date(cfg.lastSync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Noch nicht abgeglichen.'}</p>
+      {cfg.lastError && <p className="small warn-text">Letzter Versuch: {cfg.lastError}</p>}
+      <p className="muted small">Die App gleicht automatisch beim Start und kurz nach jeder Änderung ab.</p>
+      <div className="row">
+        <button className="btn primary" disabled={busy} onClick={() => run()}><Icon name="RefreshCw" /> {busy ? 'Gleiche ab …' : 'Jetzt abgleichen'}</button>
+        <button className="btn ghost" onClick={() => { setSyncConfig(null); setCfg(null); toast('Sync auf diesem Gerät getrennt'); }}>Trennen</button>
+      </div>
+    </section>
+  );
+}
 
 export default function Mehr({ settings, install }) {
   const { toast } = useFx();
@@ -47,6 +97,8 @@ export default function Mehr({ settings, install }) {
         </section>
       )}
 
+      <SyncCard />
+
       <section className="card">
         <h2>Daten und Backup</h2>
         <p className="muted small">Alles liegt nur auf diesem Gerät, in der Datenbank deines Browsers. Mach regelmäßig ein Backup, z. B. in iCloud Drive.</p>
@@ -67,12 +119,13 @@ export default function Mehr({ settings, install }) {
 
       <section className="card danger-zone">
         <h2>Alles löschen</h2>
+        <p className="muted small">Löscht nur dieses Gerät und trennt den Sync. Verbundene Geräte und das Gist behalten ihre Daten.</p>
         {!confirmWipe
           ? <button className="btn danger" onClick={() => setConfirmWipe(true)}><Icon name="Trash2" /> Alle Daten löschen</button>
           : <div className="row"><span className="grow small">Wirklich alles löschen? Ohne Backup ist es weg.</span><button className="btn danger" onClick={async () => { await wipeAll(); setConfirmWipe(false); toast('Alle Daten gelöscht'); }}>Ja, löschen</button><button className="btn" onClick={() => setConfirmWipe(false)}>Abbrechen</button></div>}
       </section>
 
-      <p className="muted small center">LebenPlaner · {AGENCY.long} · Version 0.1 (Phase 1)<br />Alle Figuren und die Behörde sind frei erfunden.</p>
+      <p className="muted small center">LebenPlaner · {AGENCY.long} · Version 0.4 (Phase 4)<br />Alle Figuren und die Behörde sind frei erfunden.</p>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { setSoundEnabled, playRadio } from './logic/sound.js';
+import { startAutoSync } from './sync.js';
 import { useEffect, useState, useCallback } from 'react';
 import { Icon, Sheet, useFx } from './components/ui.jsx';
 import CaseSheet from './components/CaseSheet.jsx';
@@ -66,6 +67,7 @@ export default function App() {
   const install = useInstallPrompt();
   const { toast } = useFx();
 
+  useEffect(() => { startAutoSync(); }, []);
   useEffect(() => { setSoundEnabled(settings.sound !== false); }, [settings.sound]);
   const go = useCallback(v => { if (v === 'briefing') playRadio(); setView(v); history.replaceState(null, '', '#' + v); window.scrollTo(0, 0); }, []);
   const openArea = (area, tab) => { setFilter({ tab: tab || 'alle', area: area || null }); go('akten'); };

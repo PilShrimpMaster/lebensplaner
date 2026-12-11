@@ -12,6 +12,26 @@ db.version(1).stores({
   meta: 'key',
 });
 
+/* ---------- Änderungsverfolgung für den Sync ----------
+ * Jede Akte und jeder Meta-Eintrag bekommt updatedAt. Gelöschte Einträge merken wir uns als
+ * „Grabsteine“ (localStorage), damit eine Löschung auch auf anderen Geräten ankommt. */
+export const track = { muted: false, onDirty: null };
+const TOMB_KEY = 'lp-tombstones';
+export const readTombs = () => { try { return JSON.parse(localStorage.getItem(TOMB_KEY) || '[]'); } catch { return []; } };
+export const writeTombs = list => { try { localStorage.setItem(TOMB_KEY, JSON.stringify(list.slice(-5000))); } catch { /* voll */ } };
+const dirty = () => { if (track.onDirty) setTimeout(track.onDirty, 0); };
+for (const t of ['cases', 'meta']) {
+  db[t].hook('creating', (pk, obj) => { if (!track.muted) { obj.updatedAt = Date.now(); dirty(); } });
+  db[t].hook('updating', () => { if (!track.muted) { dirty(); return { updatedAt: Date.now() }; } });
+}
+db.log.hook('creating', () => { if (!track.muted) dirty(); });
+for (const t of ['cases', 'log', 'meta']) db[t].hook('deleting', pk => {
+  if (track.muted) return;
+  const list = readTombs(); list.push({ t, id: pk, at: Date.now() }); writeTombs(list); dirty();
+});
+/** Schreiben ohne Änderungsverfolgung (Sync-Abgleich, Wiederherstellen, Löschen) */
+export async function untracked(fn) { track.muted = true; try { return await fn(); } finally { track.muted = false; } }
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 export async function getMeta(key, fallback = null) { const r = await db.meta.get(key); return r ? r.value : fallback; }
@@ -117,14 +137,20 @@ export async function importAll(text) {
   const o = JSON.parse(text);
   if (o && o.app === 'LebenPlaner' && o.data) return importOldApp(o.data);
   if (!o || o.app !== 'LebenPlaner-CCPD' || !Array.isArray(o.cases)) throw new Error('Datei nicht erkannt');
-  await db.transaction('rw', db.cases, db.log, db.meta, async () => {
+  const now = Date.now();
+  await untracked(() => db.transaction('rw', db.cases, db.log, db.meta, async () => {
     await Promise.all([db.cases.clear(), db.log.clear(), db.meta.clear()]);
-    await db.cases.bulkPut(o.cases); await db.log.bulkPut(o.log || []); await db.meta.bulkPut(o.meta || []);
-  });
+    await db.cases.bulkPut(o.cases.map(c => ({ ...c, updatedAt: now }))); await db.log.bulkPut(o.log || []); await db.meta.bulkPut((o.meta || []).map(m => ({ ...m, updatedAt: now })));
+  }));
+  dirty();
   return { kind: 'restore', cases: o.cases.length };
 }
 
-export async function wipeAll() { await Promise.all([db.cases.clear(), db.log.clear(), db.meta.clear()]); }
+/** Löscht nur dieses Gerät und trennt den Sync, damit verbundene Geräte nichts verlieren */
+export async function wipeAll() {
+  await untracked(() => Promise.all([db.cases.clear(), db.log.clear(), db.meta.clear()]));
+  try { localStorage.removeItem('lp-sync'); localStorage.removeItem(TOMB_KEY); } catch { /* egal */ }
+}
 
 /* ---------- Import aus der alten LebenPlaner-App ---------- */
 const OLD_AREA = { karriere: 'arbeit', gesundheit: 'gesundheit', beziehung: 'privat', familie: 'privat', wachstum: 'schule', finanzen: 'privat' };

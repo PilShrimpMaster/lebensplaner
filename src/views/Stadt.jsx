@@ -1,4 +1,4 @@
-import { useMemo, useState, lazy, Suspense } from 'react';
+import { useMemo, useState, useCallback, lazy, Suspense } from 'react';
 import { Icon, Bar } from '../components/ui.jsx';
 import CaseCard from '../components/CaseCard.jsx';
 import { PLACES, AREAS } from '../logic/world.js';
@@ -6,6 +6,7 @@ import { summarize, isDue, isOverdue, briefingOrder } from '../logic/game.js';
 import { timeOfDay } from '../logic/voice.js';
 import { neglect, hasWebGL, w } from '../three/world3d.js';
 import { saveSettings } from '../db.js';
+import { UNLOCKS, isUnlocked, needLabel } from '../logic/unlocks.js';
 
 const City3D = lazy(() => import('../three/City3D.jsx'));
 
@@ -60,6 +61,9 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
   const mode = settings.cityMode || 'auto';
   const use3d = webgl && mode !== '2d';
   const sum = useMemo(() => summarize(log), [log]);
+  const unlocked = useMemo(() => new Set(UNLOCKS.filter(u => isUnlocked(u, sum)).map(u => u.id)), [sum]);
+  const [drive, setDrive] = useState(null);
+  const exitDrive = useCallback(() => setDrive(null), []);
 
   const { stats, storms, alarm, glow } = useMemo(() => {
     const stats = {};
@@ -92,12 +96,23 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
 
       {use3d ? (
         <Suspense fallback={<div className="city3d loading-city">Die Stadt wird aufgebaut …</div>}>
-          <City3D stats={stats} selected={selected} onSelect={setSelected} storms={storms} alarm={alarm} glow={glow} quality={mode === 'low' ? 'low' : 'auto'} />
+          <City3D stats={stats} selected={selected} onSelect={setSelected} storms={storms} alarm={alarm} glow={glow} quality={mode === 'low' ? 'low' : 'auto'} unlocked={unlocked} drive={drive} onExitDrive={exitDrive} />
         </Suspense>
       ) : <Map2D stats={stats} sum={sum} onSelect={setSelected} selected={selected} />}
 
+      {use3d && (
+        <div className="drive-bar">
+          {[['scooter', 'Bike', 'Roller fahren'], ['boat', 'Ship', 'Boot fahren']].map(([k, icon, label]) => {
+            const u = UNLOCKS.find(x => x.id === k), ok = unlocked.has(k);
+            return drive === k
+              ? <button key={k} className="btn sm" onClick={exitDrive}><Icon name="LogOut" /> Aussteigen</button>
+              : <button key={k} className="btn sm" disabled={!ok} onClick={() => { setSelected(null); setDrive(k); }} title={ok ? '' : `Ab ${needLabel(u)}`}><Icon name={ok ? icon : 'Lock'} /> {label}{ok ? '' : ` · ab ${needLabel(u)}`}</button>;
+          })}
+        </div>
+      )}
+
       <p className="muted small">
-        {use3d ? 'Ziehen dreht die Stadt, zwei Finger zoomen. Tipp auf einen Ort zeigt seine Fälle.' : webgl ? 'Sparsame Kartenansicht.' : 'Dein Gerät unterstützt kein 3D, deshalb siehst du die Karte.'}
+        {drive ? 'Fahren mit den Pfeiltasten oder W A S D, auf dem Handy mit den Knöpfen. Fahr zu einem Ort, um seine Akten zu sehen.' : use3d ? 'Ziehen dreht die Stadt, zwei Finger zoomen. Tipp auf einen Ort zeigt seine Fälle.' : webgl ? 'Sparsame Kartenansicht.' : 'Dein Gerät unterstützt kein 3D, deshalb siehst du die Karte.'}
         {stormNames.length > 0 && <> Über {stormNames.join(', ')} ziehen Wolken auf: Dort liegt etwas zu lange.</>}
         {alarm && <> Auf der Hauptwache blinkt das Blaulicht: Offizielle Fälle sind überfällig.</>}
       </p>
@@ -114,6 +129,21 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
           {place.area && <button className="btn ghost sm" onClick={() => openArea(place.area)}>Alle Akten: {AREAS[place.area].label}</button>}
         </section>
       )}
+
+      <section>
+        <div className="sec-head"><h2>Freischaltungen</h2><span className="muted small">{unlocked.size} von {UNLOCKS.length}</span></div>
+        <div className="unlocks">
+          {UNLOCKS.map(u => {
+            const ok = unlocked.has(u.id);
+            return (
+              <div key={u.id} className={'unlock' + (ok ? '' : ' off')}>
+                <Icon name={ok ? 'LockOpen' : 'Lock'} size={18} />
+                <div><b>{u.title}</b><span className="muted small">{u.desc}</span>{!ok && <div className="need">ab {needLabel(u)}</div>}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <section>
         <div className="sec-head"><h2>Ortsränge</h2></div>

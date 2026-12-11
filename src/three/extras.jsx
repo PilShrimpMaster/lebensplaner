@@ -1,0 +1,257 @@
+// Freischaltbare Teile der Stadt und der Fahrmodus (Roller und Boot).
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { PLACES } from '../logic/world.js';
+import { w } from './world3d.js';
+import { ROADS, beachAt, reservedCenter, TRACK } from './cityplan.js';
+import { tmp, tmpColor, geos, windowMaterial, Instances } from './shared.jsx';
+
+const B0 = 0.6;
+
+/* ---------- Straßenlaternen ---------- */
+function Lamps({ night }) {
+  const g = geos();
+  const data = useMemo(() => {
+    const out = [];
+    for (const [x1, y1, x2, y2, wd] of ROADS) {
+      const [a, b] = w(x1, y1), [c, d] = w(x2, y2), len = Math.hypot(c - a, d - b);
+      const ux = (c - a) / len, uz = (d - b) / len, off = wd / 16 + 0.06;
+      for (let t = 0.6; t < len - 0.6; t += 2.1) for (const s of [-1, 1]) out.push([a + ux * t - uz * off * s, b + uz * t + ux * off * s]);
+    }
+    return out;
+  }, []);
+  const mats = useMemo(() => ({ pole: new THREE.MeshStandardMaterial({ color: '#4b5563' }), head: new THREE.MeshBasicMaterial({ color: '#ffd38a', toneMapped: false }) }), []);
+  useEffect(() => { mats.head.color.set('#ffd38a').multiplyScalar(0.6 + night * 2.4); }, [night, mats]);
+  const setPole = useMemo(() => ([x, z]) => { tmp.position.set(x, B0, z); tmp.quaternion.identity(); tmp.scale.set(0.035, 0.6, 0.035); tmpColor.set('#ffffff'); }, []);
+  const setHead = useMemo(() => ([x, z]) => { tmp.position.set(x, B0 + 0.6, z); tmp.quaternion.identity(); tmp.scale.set(0.09, 0.05, 0.09); tmpColor.set('#ffffff'); }, []);
+  return <><Instances items={data} geometry={g.box} material={mats.pole} set={setPole} /><Instances items={data} geometry={g.box} material={mats.head} set={setHead} /></>;
+}
+
+/* ---------- Strandschirme ---------- */
+const UMB = ['#ff3d8b', '#35e0ff', '#ffd166', '#06d6a0', '#ffffff', '#f4a261'];
+function Umbrellas() {
+  const g = geos();
+  const data = useMemo(() => { const out = []; let i = 0; for (let y = -60; y < 186; y += 4.2) { const [x, z] = w(beachAt(y, 0.7), y + 1); out.push([x, z, UMB[i++ % UMB.length]]); } return out; }, []);
+  const mats = useMemo(() => ({ pole: new THREE.MeshStandardMaterial({ color: '#e5e7eb' }), top: new THREE.MeshStandardMaterial({ flatShading: true }), cone: new THREE.ConeGeometry(0.2, 0.1, 8) }), []);
+  const setPole = useMemo(() => ([x, z]) => { tmp.position.set(x, B0, z); tmp.quaternion.identity(); tmp.scale.set(0.015, 0.28, 0.015); tmpColor.set('#ffffff'); }, []);
+  const setTop = useMemo(() => ([x, z, c]) => { tmp.position.set(x, B0 + 0.3, z); tmp.quaternion.identity(); tmp.scale.set(1, 1, 1); tmpColor.set(c); }, []);
+  const setTowel = useMemo(() => ([x, z, c]) => { tmp.position.set(x + 0.12, B0 + 0.06, z + 0.05); tmp.quaternion.identity(); tmp.scale.set(0.1, 0.01, 0.2); tmpColor.set(c); }, []);
+  return <><Instances items={data} geometry={g.box} material={mats.pole} set={setPole} /><Instances items={data} geometry={mats.cone} material={mats.top} set={setTop} /><Instances items={data} geometry={g.box} material={mats.top} set={setTowel} /></>;
+}
+
+/* ---------- Volle Marina ---------- */
+function MarinaBoats() {
+  const [x, z] = w(257, 250);
+  const boats = [[0.2, -0.85], [0.9, -0.85], [1.6, -0.85], [0.55, -0.05], [1.25, -0.05], [1.6, 0.75], [0.9, 0.75]];
+  return (
+    <group position={[x, 0.42, z]}>
+      {boats.map(([bx, bz], i) => (
+        <group key={i} position={[bx, 0.06, bz + 0.2]}>
+          <mesh><boxGeometry args={[0.5, 0.1, 0.2]} /><meshStandardMaterial color={i % 3 ? '#ffffff' : '#35e0ff'} /></mesh>
+          {i % 2 === 0 && <mesh position={[0, 0.35, 0]}><boxGeometry args={[0.02, 0.6, 0.02]} /><meshStandardMaterial color="#e5e7eb" /></mesh>}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/* ---------- Laufbahn ---------- */
+function Track() {
+  const [x, z] = w(...TRACK);
+  return (
+    <group position={[x, 0.665, z]} scale={[1.4, 1, 1]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.7, 0.95, 40]} /><meshStandardMaterial color="#d9534f" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}><circleGeometry args={[0.7, 40]} /><meshStandardMaterial color="#6fbf73" /></mesh>
+    </group>
+  );
+}
+
+/* ---------- Hubschrauber auf der Wache ---------- */
+function Heli() {
+  const [x, z] = w(PLACES[0].x, PLACES[0].y);
+  const rotor = useRef();
+  useFrame((_, dt) => { if (rotor.current) rotor.current.rotation.y += dt * 9; });
+  return (
+    <group position={[x - 0.45, 5.29, z - 0.35]}>
+      <mesh position={[0, 0.005, 0]}><cylinderGeometry args={[0.5, 0.5, 0.02, 24]} /><meshStandardMaterial color="#334155" /></mesh>
+      <mesh position={[-0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
+      <mesh position={[0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
+      <mesh position={[0, 0.02, 0]}><boxGeometry args={[0.24, 0.01, 0.05]} /><meshStandardMaterial color="#ffd166" /></mesh>
+      <group position={[0, 0.16, 0]} rotation={[0, 0.6, 0]}>
+        <mesh><boxGeometry args={[0.42, 0.2, 0.2]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
+        <mesh position={[0.18, 0.02, 0]}><boxGeometry args={[0.1, 0.14, 0.16]} /><meshStandardMaterial color="#9fe8ff" /></mesh>
+        <mesh position={[-0.38, 0.04, 0]}><boxGeometry args={[0.4, 0.05, 0.05]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
+        <group ref={rotor} position={[0, 0.14, 0]}>
+          <mesh><boxGeometry args={[0.9, 0.01, 0.05]} /><meshStandardMaterial color="#111827" /></mesh>
+          <mesh><boxGeometry args={[0.05, 0.01, 0.9]} /><meshStandardMaterial color="#111827" /></mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/* ---------- Baustellen, Campusturm, Wolkenkratzer ---------- */
+function Construction({ k, tall }) {
+  const [x, z] = reservedCenter(k);
+  return (
+    <group position={[x, B0, z]}>
+      <mesh position={[0, 0.04, 0]}><boxGeometry args={[1.3, 0.08, 1.3]} /><meshStandardMaterial color="#c2a878" /></mesh>
+      {[[0, -0.66, 1.32, 0.04], [0, 0.66, 1.32, 0.04], [-0.66, 0, 0.04, 1.32], [0.66, 0, 0.04, 1.32]].map(([a, b, sx, sz], i) => <mesh key={i} position={[a, 0.18, b]}><boxGeometry args={[sx, 0.2, sz]} /><meshStandardMaterial color="#f97316" /></mesh>)}
+      <mesh position={[-0.1, (tall ? 1.6 : 0.5) / 2 + 0.08, 0.1]}><boxGeometry args={[0.5, tall ? 1.6 : 0.5, 0.5]} /><meshStandardMaterial color="#9ca3af" wireframe /></mesh>
+      <mesh position={[0.45, (tall ? 3.4 : 1.8) / 2, -0.4]}><boxGeometry args={[0.07, tall ? 3.4 : 1.8, 0.07]} /><meshStandardMaterial color="#facc15" /></mesh>
+      <mesh position={[0.15, tall ? 3.4 : 1.8, -0.4]}><boxGeometry args={[1.4, 0.06, 0.06]} /><meshStandardMaterial color="#facc15" /></mesh>
+    </group>
+  );
+}
+function Campus({ night }) {
+  const [x, z] = reservedCenter('campus');
+  const mat = useMemo(() => { const m = windowMaterial([3.4, 3]); m.color.set('#f2d0a9'); return m; }, []);
+  useEffect(() => { mat.userData.uniforms.uNight.value = night; }, [night, mat]);
+  return (
+    <group position={[x, B0, z]}>
+      <mesh position={[0, 0.035, 0]}><boxGeometry args={[1.4, 0.07, 1.4]} /><meshStandardMaterial color="#6fbf73" /></mesh>
+      <mesh position={[-0.2, 0.35, 0.15]} material={mat}><boxGeometry args={[0.9, 0.7, 0.6]} /></mesh>
+      <mesh position={[0.3, 1.2, -0.3]} material={mat}><boxGeometry args={[0.36, 2.4, 0.36]} /></mesh>
+      <mesh position={[0.3, 2.62, -0.3]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[0.3, 0.45, 4]} /><meshStandardMaterial color="#c8553d" flatShading /></mesh>
+      <mesh position={[0.3, 2.1, -0.11]}><cylinderGeometry args={[0.12, 0.12, 0.02, 20]} /><meshStandardMaterial color="#fff7ed" emissive="#fff3c4" emissiveIntensity={night * 1.5} /></mesh>
+      <mesh position={[-0.2, 0.8, 0.15]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[0.6, 0.3, 4]} /><meshStandardMaterial color="#c8553d" flatShading /></mesh>
+    </group>
+  );
+}
+function Skyline({ night }) {
+  const [x, z] = reservedCenter('skyline');
+  const mat = useMemo(() => { const m = windowMaterial([5, 4.2]); m.color.set('#9cc9e0'); return m; }, []);
+  const neon = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ff3d8b', toneMapped: false }), []);
+  useEffect(() => { mat.userData.uniforms.uNight.value = night; neon.color.set('#ff3d8b').multiplyScalar(0.9 + night * 2); }, [night, mat, neon]);
+  return (
+    <group position={[x, B0, z]}>
+      <mesh position={[0, 3, 0]} material={mat} castShadow><boxGeometry args={[1.1, 6, 1.1]} /></mesh>
+      <mesh position={[0, 8, 0]} material={mat} castShadow><boxGeometry args={[0.85, 4, 0.85]} /></mesh>
+      <mesh position={[0, 11.2, 0]} material={mat}><boxGeometry args={[0.6, 2.4, 0.6]} /></mesh>
+      <mesh position={[0, 12.36, 0]} material={neon}><boxGeometry args={[0.64, 0.08, 0.64]} /></mesh>
+      <mesh position={[0, 9.96, 0]} material={neon}><boxGeometry args={[0.89, 0.07, 0.89]} /></mesh>
+      <mesh position={[0, 13.4, 0]}><cylinderGeometry args={[0.02, 0.05, 2, 6]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
+      <mesh position={[0, 14.45, 0]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
+/* ---------- Pier mit Lichterkette ---------- */
+function Pier({ night }) {
+  const y = 110, x0 = beachAt(y, 1) - 1;
+  const [a, z] = w(x0, y), len = 3.6;
+  const bulbs = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
+  useEffect(() => { bulbs.color.set('#fff3b0').multiplyScalar(0.7 + night * 2.2); }, [night, bulbs]);
+  return (
+    <group position={[a + len / 2, 0.5, z]}>
+      <mesh castShadow><boxGeometry args={[len, 0.08, 0.36]} /><meshStandardMaterial color="#a07850" /></mesh>
+      {Array.from({ length: 9 }, (_, i) => <mesh key={'p' + i} position={[-len / 2 + 0.2 + i * 0.42, -0.25, 0]}><boxGeometry args={[0.05, 0.5, 0.4]} /><meshStandardMaterial color="#7a5a3a" /></mesh>)}
+      {Array.from({ length: 18 }, (_, i) => <mesh key={'b' + i} position={[-len / 2 + 0.1 + (i >> 1) * 0.42, 0.14, (i % 2 ? 1 : -1) * 0.17]} material={bulbs}><sphereGeometry args={[0.035, 6, 6]} /></mesh>)}
+      <mesh position={[len / 2 - 0.25, 0.25, 0]}><boxGeometry args={[0.4, 0.4, 0.34]} /><meshStandardMaterial color="#ffd1dc" /></mesh>
+    </group>
+  );
+}
+
+/* ---------- Luftschiff ---------- */
+function Blimp({ night }) {
+  const ref = useRef(), light = useRef();
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime * 0.05;
+    if (ref.current) { ref.current.position.set(Math.cos(t) * 16, 11 + Math.sin(t * 3) * 0.3, Math.sin(t) * 12); ref.current.rotation.y = -t - Math.PI / 2; }
+    if (light.current) light.current.visible = Math.floor(clock.elapsedTime * 2) % 2 === 0;
+  });
+  return (
+    <group ref={ref}>
+      <mesh scale={[1.7, 0.5, 0.5]}><sphereGeometry args={[1, 20, 14]} /><meshStandardMaterial color="#e5e7eb" metalness={0.3} roughness={0.4} /></mesh>
+      <mesh position={[0, -0.05, 0]} scale={[1.72, 0.08, 0.52]}><sphereGeometry args={[1, 20, 8]} /><meshBasicMaterial color={night > 0.4 ? '#ff3d8b' : '#35e0ff'} toneMapped={false} /></mesh>
+      <mesh position={[0, -0.55, 0]}><boxGeometry args={[0.5, 0.14, 0.18]} /><meshStandardMaterial color="#334155" /></mesh>
+      <mesh position={[-1.6, 0.1, 0]}><boxGeometry args={[0.35, 0.5, 0.04]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+      <mesh position={[-1.6, 0.1, 0]}><boxGeometry args={[0.35, 0.04, 0.6]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+      <mesh ref={light} position={[0, -0.65, 0]}><sphereGeometry args={[0.05, 6, 6]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
+export function Extras({ unlocked, night }) {
+  const u = id => unlocked.has(id);
+  return (
+    <>
+      {u('lamps') && <Lamps night={night} />}
+      {u('umbrellas') && <Umbrellas />}
+      {u('marina') && <MarinaBoats />}
+      {u('track') && <Track />}
+      {u('heli') && <Heli />}
+      {u('campus') ? <Campus night={night} /> : <Construction k="campus" />}
+      {u('skyline') ? <Skyline night={night} /> : <Construction k="skyline" tall />}
+      {u('pier') && <Pier night={night} />}
+      {u('blimp') && <Blimp night={night} />}
+    </>
+  );
+}
+
+/* ---------- Fahrmodus ---------- */
+const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [270, 238], h: Math.PI / 2 } };
+export function Drive({ mode, keys, rules, onNear, night }) {
+  const ref = useRef(), lean = useRef();
+  const st = useRef(null), near = useRef(null);
+  const { camera } = useThree();
+  useEffect(() => {
+    const s = START[mode]; const [x, z] = w(...s.at);
+    st.current = { x, z, h: s.h, v: 0, bob: 0 };
+    camera.position.set(x, 3, z + 3.5);
+  }, [mode, camera]);
+  useFrame(({ clock }, dt0) => {
+    const s = st.current, k = keys.current; if (!s || !ref.current) return;
+    const dt = Math.min(dt0, 0.05), boat = mode === 'boat';
+    const maxV = boat ? 4.2 : 3.4;
+    const acc = (k.up ? 1 : 0) - (k.down ? 1 : 0);
+    s.v += acc * (boat ? 2.6 : 4) * dt;
+    if (!acc) s.v *= Math.pow(boat ? 0.5 : 0.25, dt);
+    s.v = Math.max(-1.2, Math.min(maxV, s.v));
+    const turn = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+    s.h += turn * dt * (boat ? 1.5 : 2.4) * Math.min(1, Math.abs(s.v) / 1 + (boat ? 0.3 : 0)) * (s.v < 0 ? -1 : 1);
+    const nx = s.x + Math.cos(s.h) * s.v * dt, nz = s.z - Math.sin(s.h) * s.v * dt;
+    if (boat ? rules.onWater(nx, nz) : rules.onRoad(nx, nz)) { s.x = nx; s.z = nz; } else s.v *= -0.25;
+    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : rules.onBridge(s.x, s.z) ? 0.57 : 0.67;
+    ref.current.position.set(s.x, y, s.z);
+    ref.current.rotation.y = s.h;
+    if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;
+    // Verfolgerkamera
+    const back = boat ? 3.6 : 2.6, up = boat ? 2.1 : 1.6;
+    const f = 1 - Math.pow(0.004, dt);
+    camera.position.lerp(new THREE.Vector3(s.x - Math.cos(s.h) * back, y + up, s.z + Math.sin(s.h) * back), f);
+    camera.lookAt(s.x + Math.cos(s.h) * 1.6, y + 0.3, s.z - Math.sin(s.h) * 1.6);
+    // Nähe zu einem Ort melden
+    let best = null, bd = boat ? 4 : 2.6;
+    for (const p of PLACES) { const [px, pz] = w(p.x, p.y); const d = Math.hypot(px - s.x, pz - s.z); if (d < bd) { bd = d; best = p.id; } }
+    if (best !== near.current) { near.current = best; onNear(best); }
+  });
+  const lightOn = night > 0.3;
+  return (
+    <group ref={ref}>
+      <group ref={lean}>
+        {mode === 'scooter' ? (
+          <>
+            <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[0.34, 0.08, 0.1]} /><meshStandardMaterial color="#ff3d8b" /></mesh>
+            <mesh position={[-0.06, 0.18, 0]}><boxGeometry args={[0.14, 0.05, 0.09]} /><meshStandardMaterial color="#111827" /></mesh>
+            <mesh position={[0.15, 0.2, 0]}><boxGeometry args={[0.03, 0.2, 0.03]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
+            <mesh position={[0.15, 0.3, 0]}><boxGeometry args={[0.03, 0.03, 0.16]} /><meshStandardMaterial color="#111827" /></mesh>
+            <mesh position={[0.17, 0.22, 0]}><boxGeometry args={[0.02, 0.04, 0.05]} /><meshBasicMaterial color={lightOn ? '#fff6c0' : '#d1d5db'} toneMapped={false} /></mesh>
+            {[0.13, -0.13].map(px => <mesh key={px} position={[px, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.05, 0.05, 0.04, 10]} /><meshStandardMaterial color="#111827" /></mesh>)}
+            <mesh position={[-0.05, 0.3, 0]}><boxGeometry args={[0.07, 0.16, 0.08]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
+            <mesh position={[-0.05, 0.42, 0]}><sphereGeometry args={[0.045, 10, 8]} /><meshStandardMaterial color="#35e0ff" /></mesh>
+          </>
+        ) : (
+          <>
+            <mesh position={[0, 0.06, 0]} castShadow scale={[1, 1, 1]}><boxGeometry args={[0.9, 0.14, 0.34]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[0.5, 0.06, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.24, 0.14, 0.24]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[-0.05, 0.18, 0]}><boxGeometry args={[0.3, 0.12, 0.28]} /><meshStandardMaterial color="#35e0ff" /></mesh>
+            <mesh position={[0, 0.0, 0]}><boxGeometry args={[0.92, 0.03, 0.36]} /><meshStandardMaterial color="#ff3d8b" /></mesh>
+            <mesh position={[0.62, 0.15, 0]}><sphereGeometry args={[0.03, 6, 6]} /><meshBasicMaterial color={lightOn ? '#fff6c0' : '#d1d5db'} toneMapped={false} /></mesh>
+          </>
+        )}
+      </group>
+    </group>
+  );
+}
