@@ -125,11 +125,85 @@ export function Landmarks({ night }) {
       <FerrisWheel night={night} />
       <DominoPark />
       <LifeguardTowers />
+      <GirlfriendHouse night={night} />
     </>
   );
 }
 
-/* ---------- Deine Wohnung: zweistöckiges Apartmenthaus mit Außentreppe ---------- */
+/* ---------- Haus deiner Freundin (nach Fotos): rosa Bungalow im spanischen Stil ---------- */
+/** Dreieckiger Giebelkörper: Spannweite d (quer), Höhe h, Länge L entlang x */
+function prismGeo(d, h, L) {
+  const sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, h); sh.lineTo(-d / 2, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false }); g.translate(0, 0, -L / 2); g.rotateY(Math.PI / 2); return g;
+}
+/** Satteldach aus zwei Ziegelflächen, First entlang x */
+function TileRoof({ p, L, d, h, rotY = 0, wall }) {
+  const half = d / 2 + 0.05, slope = Math.hypot(half, h), ang = Math.atan2(h, half);
+  const fill = useMemo(() => prismGeo(d, h, L), [d, h, L]);
+  return (
+    <group position={p} rotation={[0, rotY, 0]}>
+      <mesh geometry={fill}><meshStandardMaterial color={wall} /></mesh>
+      {[-1, 1].map(sd => (
+        <mesh key={sd} position={[0, h / 2 + 0.012, sd * half / 2]} rotation={[sd * ang, 0, 0]} castShadow>
+          <boxGeometry args={[L + 0.08, 0.025, slope]} /><meshStandardMaterial color="#b4533a" flatShading />
+        </mesh>
+      ))}
+      <mesh position={[0, h + 0.014, 0]}><boxGeometry args={[L + 0.08, 0.02, 0.03]} /><meshStandardMaterial color="#9a4330" /></mesh>
+    </group>
+  );
+}
+function GirlfriendHouse({ night }) {
+  const [x, z] = reservedCenter('freundin');
+  const wall = '#f3aca2', green = '#7fa88a';
+  const glass = useMemo(() => new THREE.MeshStandardMaterial({ color: '#1f2937', emissive: '#ffcf7a', emissiveIntensity: 0 }), []);
+  useEffect(() => { glass.emissiveIntensity = night * 0.9; }, [night, glass]);
+  return (
+    <group position={[x, B0, z]}>
+      <Box p={[0, 0.03, 0]} s={[1.4, 0.06, 1.4]} c="#6cc070" receiveShadow />
+      <Box p={[-0.56, 0.065, 0.1]} s={[0.24, 0.012, 1.2]} c="#cfd2d6" />
+      {/* Hauptteil mit flachem Satteldach */}
+      <Box p={[0.1, 0.15, -0.15]} s={[0.8, 0.3, 0.6]} c={wall} castShadow />
+      <TileRoof p={[0.1, 0.3, -0.15]} L={0.8} d={0.6} h={0.14} wall={wall} />
+      {/* Giebel-Vorbau mit großem Bogenfenster */}
+      <Box p={[-0.175, 0.17, 0.01]} s={[0.45, 0.34, 0.62]} c={wall} castShadow />
+      <TileRoof p={[-0.175, 0.34, 0.01]} L={0.62} d={0.45} h={0.17} rotY={Math.PI / 2} wall={wall} />
+      <Box p={[-0.43, 0.32, 0.12]} s={[0.08, 0.62, 0.1]} c={wall} />
+      <Box p={[-0.175, 0.15, 0.322]} s={[0.3, 0.24, 0.004]} c="#d4a017" />
+      <Box p={[-0.175, 0.15, 0.324]} s={[0.28, 0.22, 0.004]} c="#1e40af" />
+      <Box p={[-0.175, 0.15, 0.326]} s={[0.25, 0.2, 0.004]} c={green} />
+      <mesh position={[-0.175, 0.255, 0.322]}><circleGeometry args={[0.15, 18, 0, Math.PI]} /><meshStandardMaterial color="#d4a017" /></mesh>
+      <mesh position={[-0.175, 0.255, 0.324]}><circleGeometry args={[0.14, 18, 0, Math.PI]} /><meshStandardMaterial color="#1e40af" /></mesh>
+      <mesh position={[-0.175, 0.255, 0.326]}><circleGeometry args={[0.125, 18, 0, Math.PI]} /><meshStandardMaterial color={green} /></mesh>
+      <mesh position={[-0.175, 0.255, 0.328]} material={glass}><circleGeometry args={[0.105, 18, 0, Math.PI]} /></mesh>
+      <mesh position={[-0.175, 0.15, 0.328]} material={glass}><boxGeometry args={[0.21, 0.17, 0.004]} /></mesh>
+      {[-0.25, -0.1].map(px => <Box key={px} p={[px, 0.15, 0.331]} s={[0.012, 0.2, 0.004]} c={green} />)}
+      {/* Tür, Fenster und Hofmauer mit grünem Tor */}
+      <Box p={[0.27, 0.1, 0.152]} s={[0.09, 0.19, 0.006]} c={green} />
+      <Box p={[0.42, 0.14, 0.152]} s={[0.1, 0.1, 0.006]} c={green} />
+      <Box p={[0.42, 0.14, 0.156]} s={[0.08, 0.08, 0.004]} m={glass} />
+      <Box p={[0.12, 0.06, 0.33]} s={[0.18, 0.12, 0.04]} c={wall} />
+      <Box p={[0.43, 0.06, 0.33]} s={[0.16, 0.12, 0.04]} c={wall} />
+      <Box p={[0.49, 0.06, 0.24]} s={[0.04, 0.12, 0.18]} c={wall} />
+      <Box p={[0.06, 0.06, 0.24]} s={[0.04, 0.12, 0.18]} c={wall} />
+      <Box p={[0.28, 0.06, 0.33]} s={[0.14, 0.11, 0.012]} c={green} />
+      {[0.1, 0.4, 0.47].map(px => <group key={px} position={[px, 0.12, 0.33]}>
+        <mesh position={[0, 0.02, 0]}><cylinderGeometry args={[0.018, 0.013, 0.035, 8]} /><meshStandardMaterial color="#2bb3a3" /></mesh>
+        <mesh position={[0, 0.055, 0]}><sphereGeometry args={[0.025, 8, 6]} /><meshStandardMaterial color={px === 0.4 ? '#e11d48' : '#3f8f3a'} /></mesh>
+      </group>)}
+      {/* Blumenbeet mit Ziegelkante, Korbsessel */}
+      <Box p={[-0.175, 0.07, 0.4]} s={[0.46, 0.025, 0.1]} c="#a2553f" />
+      {[-0.36, -0.29, -0.22, -0.15, -0.08, -0.01].map((px, k) => <mesh key={px} position={[px, 0.1, 0.4]}><sphereGeometry args={[0.028, 7, 5]} /><meshStandardMaterial color={k % 2 ? '#ef4444' : '#3f8f3a'} /></mesh>)}
+      {[0.16, 0.4].map(px => <Box key={px} p={[px, 0.09, 0.4]} s={[0.06, 0.06, 0.06]} c="#3b2f2a" />)}
+      {/* Straßenlaterne und Wetterfahne */}
+      <Box p={[0.6, 0.3, 0.62]} s={[0.025, 0.6, 0.025]} c="#3f4a5a" />
+      <mesh position={[0.6, 0.63, 0.62]}><sphereGeometry args={[0.04, 10, 8]} /><meshBasicMaterial color={night > 0.3 ? '#ffe2a0' : '#e5e7eb'} toneMapped={false} /></mesh>
+      <Box p={[0.2, 0.52, -0.15]} s={[0.008, 0.12, 0.008]} c="#475569" />
+      <Box p={[0.2, 0.58, -0.15]} s={[0.07, 0.015, 0.006]} c="#475569" />
+    </group>
+  );
+}
+
+/* ---------- Deine Wohnung ---------- */
 /* Instanzierte Kleinteile (Geländerschlaufen, Stützen, Türen, Büsche) */
 function Parts({ items, geo, color, emissive }) {
   const ref = useRef();

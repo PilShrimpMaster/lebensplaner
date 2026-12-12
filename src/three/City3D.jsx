@@ -267,7 +267,7 @@ function Lighthouse({ night }) {
 }
 
 function Hut({ glow }) {
-  const [x, z] = w(PLACES[6].x, PLACES[6].y);
+  const [x, z] = w(...(p => [p.x, p.y])(PLACES.find(q => q.id === 'glades')));
   return (
     <group position={[x, 0.5, z]}>
       {[[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]].map(([a, b], i) => <mesh key={i} position={[a, 0.25, b]}><cylinderGeometry args={[0.05, 0.05, 0.6, 5]} /><meshStandardMaterial color="#5b4630" /></mesh>)}

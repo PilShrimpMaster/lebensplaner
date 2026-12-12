@@ -51,7 +51,7 @@ export const ROADS = [
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [220, 56, 248, 84];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 225, 255, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125] };
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 225, 255, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223] };
 export const WHEEL = [253, 117];
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
@@ -187,7 +187,7 @@ export function buildCity() {
         }
         continue;
       }
-      const spots = { domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
+      const spots = { freundin: [[0.02, 0.5], [0.36, 0.58], [-0.55, -0.52], [0.5, -0.5]], domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
       for (const [ox, oz] of spots) palm(palms, X + ox, Z + oz, rr, 0.8 + rr() * 0.3);
       continue;
     }
@@ -345,20 +345,62 @@ export function buildCity() {
 }
 
 /* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
+/** Grundflächen aller Gebäude (Welteinheiten) für Kollisionen: [x, z, halbeBreite, halbeTiefe] */
+export function buildingSolids(city) {
+  const out = city.parts.filter(p => (p[0] === 'tw' || p[0] === 'hw' || p[0] === 'tc') && p[2] <= B0 + 0.01).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
+  const [hx, hz] = w(236, 70); out.push([hx, hz, 0.84, 1.64]); // Police Station (Sockel)
+  return out;
+}
+
+/** Straßenlaternen: gleichmäßig an allen Straßen, mit Mindestabstand, nicht in Kreuzungen oder Häusern */
+export function lampSpots(city) {
+  const solids = buildingSolids(city), spots = [], cell = new Map();
+  const key = (x, z) => Math.floor(x / 1.2) + ',' + Math.floor(z / 1.2);
+  const near = (x, z, d) => { const cx = Math.floor(x / 1.2), cz = Math.floor(z / 1.2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of cell.get((cx + i) + ',' + (cz + j)) || []) if (Math.hypot(a - x, b - z) < d) return true; return false; };
+  const segs = city.streets.map(([x, z, len, wd, ang]) => ({ x, z, hl: len / 2, hw: wd / 2, c: Math.cos(ang), s: Math.sin(ang) }));
+  const inStreet = (x, z) => segs.some(g => { const dx = x - g.x, dz = z - g.z; return Math.abs(dx * g.c + dz * g.s) <= g.hl + 0.02 && Math.abs(-dx * g.s + dz * g.c) <= g.hw + 0.02; });
+  const inSolid = (x, z) => solids.some(([a, b, hx, hz]) => Math.abs(x - a) < hx + 0.04 && Math.abs(z - b) < hz + 0.04);
+  // Hauptstraßen zuerst (dichter), dann Nebenstraßen
+  const order = [...segs.slice(city.minor), ...segs.slice(0, city.minor)];
+  order.forEach((g, n) => {
+    const major = n < segs.length - city.minor, step = major ? 1.5 : 1.8, gap = major ? 1.2 : 1.4;
+    for (let t = -g.hl + 0.5, k = 0; t <= g.hl - 0.5; t += step, k++) {
+      const side = k % 2 ? 1 : -1, off = g.hw + 0.05;
+      const x = g.x + g.c * t - g.s * off * side, z = g.z + g.s * t + g.c * off * side;
+      if (inStreet(x, z) || inSolid(x, z) || near(x, z, gap) || !urban(x * S + 200, z * S + 150, 0)) continue;
+      spots.push([x, z]); const kk = key(x, z); if (!cell.has(kk)) cell.set(kk, []); cell.get(kk).push([x, z]);
+    }
+  });
+  return spots;
+}
+
 export function makeDriveRules(city) {
   const P = polys();
-  const segs = city.streets.map(([x, z, len, wd, ang]) => ({ x, z, hl: len / 2 + 0.05, hw: wd / 2 + 0.06, c: Math.cos(ang), s: Math.sin(ang) }));
+  const segs = city.streets.map(([x, z, len, wd, ang]) => ({ x, z, hl: len / 2 + 0.04, hw: wd / 2, c: Math.cos(ang), s: Math.sin(ang) }));
   for (const b of BRIDGES) {
     const [x1, z1] = w(...b.from), [x2, z2] = w(...b.to), ang = Math.atan2(z2 - z1, x2 - x1);
     segs.push({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, hl: Math.hypot(x2 - x1, z2 - z1) / 2 + 0.3, hw: 0.3, c: Math.cos(ang), s: Math.sin(ang), bridge: true });
   }
   const [p0x, p0z] = w(PLAZA_GROUND[0], PLAZA_GROUND[1]), [p1x, p1z] = w(PLAZA_GROUND[2], PLAZA_GROUND[3]);
-  const onRoad = (x, z) => (x >= p0x && x <= p1x && z >= p0z && z <= p1z) || segs.some(g => {
+  // Gebäude in ein Raster sortieren, damit die Prüfung schnell bleibt
+  const grid = new Map();
+  for (const sd of buildingSolids(city)) {
+    const [x, z, hx, hz] = sd;
+    for (let i = Math.floor(x - hx); i <= Math.floor(x + hx); i++) for (let j = Math.floor(z - hz); j <= Math.floor(z + hz); j++) { const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(sd); }
+  }
+  const blocked = (x, z) => (grid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(([a, b, hx, hz]) => Math.abs(x - a) < hx && Math.abs(z - b) < hz);
+  const onRoad = (x, z) => !blocked(x, z) && ((x >= p0x && x <= p1x && z >= p0z && z <= p1z) || segs.some(g => {
     const dx = x - g.x, dz = z - g.z;
     return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;
-  });
+  }));
   const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
   const land = (mx, my) => inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= 266 && mx <= 308 && my >= 116 && my <= 136);
   const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
-  return { onRoad, onWater, onBridge };
+  /** Passt das Fahrzeug (Länge len, Breite wid) mit Richtung h an diese Stelle? Prüft Bug, Heck und beide Seiten. */
+  const fits = (x, z, h, len, wid, boat) => {
+    const c = Math.cos(h), s = -Math.sin(h), ok = boat ? onWater : onRoad;
+    return [[0, 0], [len / 2, 0], [-len / 2, 0], [len / 2, wid / 2], [len / 2, -wid / 2], [-len / 2, wid / 2], [-len / 2, -wid / 2]]
+      .every(([f, q]) => ok(x + c * f - s * q, z + s * f + c * q));
+  };
+  return { onRoad, onWater, onBridge, blocked, fits };
 }

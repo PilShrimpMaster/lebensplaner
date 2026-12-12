@@ -310,4 +310,4 @@ button.area-card:hover { border-color: var(--c); }
 .staff { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .staff-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: var(--card, #151a33); border: 1px solid #ffffff14; }
 .staff-card b { display: block; }
-.staff-init { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); letter-spacing: .05em; color: #0b0d1a; background: linear-gradient(135deg, #35e0ff, #ff3d8b); }
+.staff-avatar { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff22; }

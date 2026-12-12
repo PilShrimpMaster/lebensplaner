@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PLACES } from '../logic/world.js';
 import { w } from './world3d.js';
-import { ROADS, beachAt, reservedCenter, TRACK } from './cityplan.js';
+import { beachAt, reservedCenter, TRACK, buildCity, lampSpots } from './cityplan.js';
 import { tmp, tmpColor, geos, windowMaterial, Instances } from './shared.jsx';
 
 const B0 = 0.6;
@@ -12,15 +12,7 @@ const B0 = 0.6;
 /* ---------- Straßenlaternen ---------- */
 function Lamps({ night }) {
   const g = geos();
-  const data = useMemo(() => {
-    const out = [];
-    for (const [x1, y1, x2, y2, wd] of ROADS) {
-      const [a, b] = w(x1, y1), [c, d] = w(x2, y2), len = Math.hypot(c - a, d - b);
-      const ux = (c - a) / len, uz = (d - b) / len, off = wd / 16 + 0.06;
-      for (let t = 0.6; t < len - 0.6; t += 2.1) for (const s of [-1, 1]) out.push([a + ux * t - uz * off * s, b + uz * t + ux * off * s]);
-    }
-    return out;
-  }, []);
+  const data = useMemo(() => lampSpots(buildCity()), []);
   const mats = useMemo(() => ({ pole: new THREE.MeshStandardMaterial({ color: '#4b5563' }), head: new THREE.MeshBasicMaterial({ color: '#ffd38a', toneMapped: false }) }), []);
   useEffect(() => { mats.head.color.set('#ffd38a').multiplyScalar(0.6 + night * 2.4); }, [night, mats]);
   const setPole = useMemo(() => ([x, z]) => { tmp.position.set(x, B0, z); tmp.quaternion.identity(); tmp.scale.set(0.035, 0.6, 0.035); tmpColor.set('#ffffff'); }, []);
@@ -190,6 +182,55 @@ export function Extras({ unlocked, night }) {
   );
 }
 
+/* ---------- Dein Boot (nach Foto): weißes Mittelkonsolen-Boot mit schwarzem T-Top ---------- */
+function hullGeo(scale, depth) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.46 * scale, -0.16 * scale); sh.lineTo(0.18 * scale, -0.16 * scale); sh.quadraticCurveTo(0.42 * scale, -0.12 * scale, 0.52 * scale, 0);
+  sh.quadraticCurveTo(0.42 * scale, 0.12 * scale, 0.18 * scale, 0.16 * scale); sh.lineTo(-0.46 * scale, 0.16 * scale); sh.lineTo(-0.46 * scale, -0.16 * scale);
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g;
+}
+function nameTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 128);
+  x.fillStyle = '#1f2937'; x.textAlign = 'center'; x.font = 'italic 600 58px Georgia, serif'; x.fillText('SLICE of LIFE', 256, 70);
+  x.font = '600 22px Georgia, serif'; x.fillText('M I A M I    F L O R I D A', 256, 108);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function SliceBoat({ lightOn }) {
+  const p = useMemo(() => ({ hull: hullGeo(1, 0.15), navy: hullGeo(1.006, 0.012), orange: hullGeo(1.006, 0.01), rail: hullGeo(1.012, 0.012), deck: hullGeo(0.9, 0.01), name: nameTexture() }), []);
+  const steel = '#d1d5db';
+  return (
+    <group position={[0, -0.04, 0]}>
+      <mesh geometry={p.hull} castShadow><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh geometry={p.navy} position={[0, 0.028, 0]}><meshStandardMaterial color="#1e3a8a" /></mesh>
+      <mesh geometry={p.orange} position={[0, 0.042, 0]}><meshStandardMaterial color="#f59e0b" /></mesh>
+      <mesh geometry={p.rail} position={[0, 0.146, 0]}><meshStandardMaterial color="#111827" /></mesh>
+      <mesh geometry={p.deck} position={[0, 0.12, 0]}><meshStandardMaterial color="#f1f5f9" /></mesh>
+      {/* Name auf beiden Seiten */}
+      {[1, -1].map(sd => <mesh key={sd} position={[-0.08, 0.09, sd * 0.1615]} rotation={[0, sd > 0 ? 0 : Math.PI, 0]}><planeGeometry args={[0.3, 0.075]} /><meshBasicMaterial map={p.name} toneMapped={false} /></mesh>)}
+      {[1, -1].map(sd => <mesh key={'s' + sd} position={[-0.32, 0.1, sd * 0.1615]} rotation={[0, sd > 0 ? 0 : Math.PI, 0]}><planeGeometry args={[0.08, 0.02]} /><meshBasicMaterial color="#2563eb" /></mesh>)}
+      {/* Mittelkonsole, Sitze, Bugreling */}
+      <mesh position={[0.02, 0.2, 0]}><boxGeometry args={[0.13, 0.12, 0.13]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[0.09, 0.28, 0]} rotation={[0, 0, 0.5]}><boxGeometry args={[0.005, 0.07, 0.12]} /><meshStandardMaterial color="#93c5fd" transparent opacity={0.6} /></mesh>
+      <mesh position={[-0.14, 0.18, 0]}><boxGeometry args={[0.1, 0.08, 0.16]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+      <mesh position={[-0.19, 0.24, 0]}><boxGeometry args={[0.02, 0.08, 0.16]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+      <mesh position={[0.26, 0.2, 0.13]}><boxGeometry args={[0.36, 0.006, 0.006]} /><meshStandardMaterial color={steel} /></mesh>
+      <mesh position={[0.26, 0.2, -0.13]}><boxGeometry args={[0.36, 0.006, 0.006]} /><meshStandardMaterial color={steel} /></mesh>
+      {/* T-Top mit schwarzem Sonnendach und Radar */}
+      {[[0.07, 0.07], [0.07, -0.07], [-0.07, 0.07], [-0.07, -0.07]].map(([px, pz]) => <mesh key={px + '' + pz} position={[px, 0.31, pz]}><boxGeometry args={[0.008, 0.36, 0.008]} /><meshStandardMaterial color={steel} /></mesh>)}
+      <mesh position={[0.0, 0.495, 0]} castShadow><boxGeometry args={[0.34, 0.018, 0.24]} /><meshStandardMaterial color="#111827" /></mesh>
+      <mesh position={[0.02, 0.52, 0]}><cylinderGeometry args={[0.035, 0.035, 0.025, 12]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+      <mesh position={[-0.04, 0.6, 0.04]}><boxGeometry args={[0.004, 0.16, 0.004]} /><meshStandardMaterial color={steel} /></mesh>
+      {/* Zwei Außenborder am Heck */}
+      {[0.06, -0.06].map(pz => <group key={pz} position={[-0.5, 0.13, pz]}>
+        <mesh><boxGeometry args={[0.07, 0.09, 0.06]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+        <mesh position={[0.005, -0.1, 0]}><boxGeometry args={[0.03, 0.12, 0.025]} /><meshStandardMaterial color="#9ca3af" /></mesh>
+      </group>)}
+      <mesh position={[0.5, 0.16, 0]}><sphereGeometry args={[0.012, 6, 6]} /><meshBasicMaterial color={lightOn ? '#fff6c0' : '#d1d5db'} toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
 /* ---------- Fahrmodus ---------- */
 const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [270, 238], h: Math.PI / 2 } };
 export function Drive({ mode, keys, rules, onNear, night }) {
@@ -212,16 +253,21 @@ export function Drive({ mode, keys, rules, onNear, night }) {
     const turn = (k.left ? 1 : 0) - (k.right ? 1 : 0);
     s.h += turn * dt * (boat ? 1.5 : 2.4) * Math.min(1, Math.abs(s.v) / 1 + (boat ? 0.3 : 0)) * (s.v < 0 ? -1 : 1);
     const nx = s.x + Math.cos(s.h) * s.v * dt, nz = s.z - Math.sin(s.h) * s.v * dt;
-    if (boat ? rules.onWater(nx, nz) : rules.onRoad(nx, nz)) { s.x = nx; s.z = nz; } else s.v *= -0.25;
+    const L = boat ? 0.95 : 0.18, W = boat ? 0.32 : 0.07;
+    if (rules.fits(nx, nz, s.h, L, W, boat)) { s.x = nx; s.z = nz; }
+    // An Hauswänden und Ufern entlanggleiten statt abprallen
+    else if (rules.fits(nx, s.z, s.h, L, W, boat)) { s.x = nx; s.v *= 0.9; }
+    else if (rules.fits(s.x, nz, s.h, L, W, boat)) { s.z = nz; s.v *= 0.9; }
+    else s.v *= -0.2;
     const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : 0.67;
     ref.current.position.set(s.x, y, s.z);
     ref.current.rotation.y = s.h;
     if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;
     // Verfolgerkamera
-    const back = boat ? 3.6 : 2.6, up = boat ? 2.1 : 1.6;
+    const back = boat ? 3.2 : 1.5, up = boat ? 1.8 : 0.85;
     const f = 1 - Math.pow(0.004, dt);
     camera.position.lerp(new THREE.Vector3(s.x - Math.cos(s.h) * back, y + up, s.z + Math.sin(s.h) * back), f);
-    camera.lookAt(s.x + Math.cos(s.h) * 1.6, y + 0.3, s.z - Math.sin(s.h) * 1.6);
+    const ahead = boat ? 1.6 : 0.9; camera.lookAt(s.x + Math.cos(s.h) * ahead, y + (boat ? 0.3 : 0.15), s.z - Math.sin(s.h) * ahead);
     // Nähe zu einem Ort melden
     let best = null, bd = boat ? 4 : 2.6;
     for (const p of PLACES) { const [px, pz] = w(p.x, p.y); const d = Math.hypot(px - s.x, pz - s.z); if (d < bd) { bd = d; best = p.id; } }
@@ -230,7 +276,7 @@ export function Drive({ mode, keys, rules, onNear, night }) {
   const lightOn = night > 0.3;
   return (
     <group ref={ref}>
-      <group ref={lean}>
+      <group ref={lean} scale={mode === 'scooter' ? 0.5 : 1}>
         {mode === 'scooter' ? (
           <>
             <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[0.34, 0.08, 0.1]} /><meshStandardMaterial color="#ff3d8b" /></mesh>
@@ -242,15 +288,7 @@ export function Drive({ mode, keys, rules, onNear, night }) {
             <mesh position={[-0.05, 0.3, 0]}><boxGeometry args={[0.07, 0.16, 0.08]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
             <mesh position={[-0.05, 0.42, 0]}><sphereGeometry args={[0.045, 10, 8]} /><meshStandardMaterial color="#35e0ff" /></mesh>
           </>
-        ) : (
-          <>
-            <mesh position={[0, 0.06, 0]} castShadow scale={[1, 1, 1]}><boxGeometry args={[0.9, 0.14, 0.34]} /><meshStandardMaterial color="#ffffff" /></mesh>
-            <mesh position={[0.5, 0.06, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.24, 0.14, 0.24]} /><meshStandardMaterial color="#ffffff" /></mesh>
-            <mesh position={[-0.05, 0.18, 0]}><boxGeometry args={[0.3, 0.12, 0.28]} /><meshStandardMaterial color="#35e0ff" /></mesh>
-            <mesh position={[0, 0.0, 0]}><boxGeometry args={[0.92, 0.03, 0.36]} /><meshStandardMaterial color="#ff3d8b" /></mesh>
-            <mesh position={[0.62, 0.15, 0]}><sphereGeometry args={[0.03, 6, 6]} /><meshBasicMaterial color={lightOn ? '#fff6c0' : '#d1d5db'} toneMapped={false} /></mesh>
-          </>
-        )}
+        ) : <SliceBoat lightOn={lightOn} />}
       </group>
     </group>
   );

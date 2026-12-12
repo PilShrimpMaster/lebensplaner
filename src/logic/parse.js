@@ -7,7 +7,8 @@ const KEYWORDS = {
   arbeit: ['arbeit', 'job', 'meeting', 'kunde', 'kunden', 'chef', 'chefin', 'büro', 'schicht', 'projekt', 'bericht', 'präsentation', 'mail', 'e-mail', 'bewerbung', 'kollege', 'kollegin'],
   sport: ['sport', 'training', 'trainieren', 'laufen', 'joggen', 'gym', 'fitness', 'schwimmen', 'fußball', 'radfahren', 'rad', 'workout', 'yoga', 'liegestütze', 'krafttraining', 'basketball', 'tennis'],
   gesundheit: ['arzt', 'ärztin', 'zahnarzt', 'schlaf', 'schlafen', 'trinken', 'wasser', 'medikament', 'medikamente', 'meditation', 'meditieren', 'gesundheit', 'physio', 'apotheke', 'vitamine'],
-  privat: ['privat', 'mama', 'papa', 'oma', 'opa', 'freund', 'freundin', 'freunde', 'familie', 'aufräumen', 'putzen', 'einkaufen', 'wäsche', 'geburtstag', 'geschenk', 'anrufen', 'haushalt'],
+  freundin: ['freundin', 'partnerin', 'date', 'jahrestag', 'kino', 'candlelight', 'romantisch'],
+  privat: ['privat', 'mama', 'papa', 'oma', 'opa', 'freund', 'freunde', 'familie', 'aufräumen', 'putzen', 'einkaufen', 'wäsche', 'geburtstag', 'geschenk', 'anrufen', 'haushalt'],
 };
 const DAYS = { montag: 0, dienstag: 1, mittwoch: 2, donnerstag: 3, freitag: 4, samstag: 5, sonntag: 6 };
 const DAYS_SHORT = { mo: 0, di: 1, mi: 2, do: 3, fr: 4, sa: 5, so: 6 };
@@ -18,7 +19,7 @@ export function parseQuick(input, t = today()) {
   const take = re => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m; };
 
   // Hashtag-Bereich
-  let m = take(/\s#(schule|arbeit|privat|privatleben|sport|gesundheit)\b/i);
+  let m = take(/\s#(schule|arbeit|privat|privatleben|sport|gesundheit|freundin)\b/i);
   if (m) out.area = m[1].toLowerCase().startsWith('privat') ? 'privat' : m[1].toLowerCase();
 
   // Wichtigkeit

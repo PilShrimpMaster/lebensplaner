@@ -72,7 +72,7 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
       stats[p.id] = { open: mine.length, due: mine.filter(c => isDue(c)).length, over: mine.filter(c => isOverdue(c)).length };
     }
     const n = neglect(cases, log);
-    const at = { arbeit: 'hq', schule: 'gables', privat: 'grove', sport: 'beach', gesundheit: 'key' };
+    const at = { arbeit: 'hq', schule: 'gables', privat: 'grove', sport: 'beach', gesundheit: 'key', freundin: 'freundin' };
     const storms = Object.entries(n).filter(([, v]) => v > 0.25).map(([area, level]) => {
       const p = PLACES.find(x => x.id === at[area]); return { id: area, level, pos: w(p.x, p.y) };
     });
