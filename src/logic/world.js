@@ -8,8 +8,9 @@ export const AREAS = {
   arbeit:     { label: 'Arbeit',      place: 'Downtown · Police Station', color: '#35e0ff', file: 'offiziell', icon: 'Briefcase' },
   privat:     { label: 'Privatleben', place: 'Deine Wohnung', color: '#ffb547', file: 'privat', icon: 'Home' },
   sport:      { label: 'Sport',       place: 'Fußballplatz',       color: '#ff4f8b', file: 'privat', icon: 'Dumbbell' },
-  gesundheit: { label: 'Gesundheit',  place: 'Key Biscayne',       color: '#4fe3a1', file: 'privat', icon: 'HeartPulse' },
+  gesundheit: { label: 'Gesundheit',  place: 'Sport',              color: '#4fe3a1', file: 'privat', icon: 'HeartPulse' },
   freundin:   { label: 'Freundin',    place: 'Ritas Haus', color: '#ff8fab', file: 'privat', icon: 'Heart' },
+  freizeit:   { label: 'Freizeit',    place: 'Miami Beach',        color: '#ffd166', file: 'privat', icon: 'Sun' },
 };
 export const AREA_KEYS = Object.keys(AREAS);
 
@@ -57,6 +58,7 @@ export const COLLEAGUES = {
   sport:      staff('batista'),
   gesundheit: staff('quinn'),
   freundin:   staff('debra'),
+  freizeit:   staff('masuka'),
 };
 
 // Orte auf der Stadtkarte (SVG-Koordinaten 0..400 x 0..300)
@@ -64,8 +66,8 @@ export const PLACES = [
   { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Arbeit & Schule', area: 'arbeit',     x: 236, y: 70 },
   { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 243 },
   { id: 'freundin', name: 'Rita', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
-  { id: 'stadium',  name: 'Sport',           sub: 'Fußballplatz',         area: 'sport',      x: 163, y: 175 },
-  { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },
+  { id: 'stadium',  name: 'Sport',           sub: 'Sport & Gesundheit', area: 'sport',      x: 163, y: 175 },
+  { id: 'beach',    name: 'Freizeit',        sub: 'Miami Beach',    area: 'freizeit',   x: 341, y: -82 },
   { id: 'glades',   name: 'Everglades',      sub: 'Geheime Hütte',  area: null,         x: 48,  y: 150 },
   { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 200, y: -100 },
 ];

@@ -500,12 +500,27 @@ function Boats() {
 }
 
 /** Miami Metro Police Station: weißer Wohnturm-Stil auf breitem Sockel, Marina davor */
+/** Schriftzug „Miami Metro Police Station“ als Textur (Schild vor der Wache und Schrift am Gebäude) */
+function stationTexture(plate) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d');
+  if (plate) { g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 1024, 256); g.fillStyle = '#1e3a8a'; g.fillRect(0, 200, 1024, 56); }
+  else g.clearRect(0, 0, 1024, 256);
+  g.textAlign = 'center'; g.fillStyle = plate ? '#1e293b' : '#1f2a44';
+  g.font = '700 104px "Helvetica Neue", Arial, sans-serif'; g.fillText('MIAMI METRO', 512, plate ? 108 : 120);
+  g.font = '600 62px "Helvetica Neue", Arial, sans-serif'; g.fillText('POLICE STATION', 512, plate ? 182 : 200);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
 function Headquarters({ night }) {
   const [x, z] = w(PLACES[0].x, PLACES[0].y);
   const mats = useMemo(() => {
     const tower = windowMaterial([0, 4.6]); tower.color.set('#f4f6f8');
     const podium = windowMaterial([0, 3.2]); podium.color.set('#eef1f4');
-    return { tower, podium, sign: new THREE.MeshBasicMaterial({ color: '#35e0ff', toneMapped: false }), lamp: new THREE.MeshBasicMaterial({ color: '#fff3c4', toneMapped: false }) };
+    return {
+      tower, podium, sign: new THREE.MeshBasicMaterial({ color: '#35e0ff', toneMapped: false }), lamp: new THREE.MeshBasicMaterial({ color: '#fff3c4', toneMapped: false }),
+      plate: new THREE.MeshStandardMaterial({ map: stationTexture(true) }),
+      letters: new THREE.MeshStandardMaterial({ map: stationTexture(false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    };
   }, []);
   useEffect(() => {
     mats.tower.userData.uniforms.uNight.value = night; mats.podium.userData.uniforms.uNight.value = night;
@@ -518,6 +533,17 @@ function Headquarters({ night }) {
       <mesh position={[0, 1.02, 0]}><boxGeometry args={[1.66, 0.05, 3.26]} /><meshStandardMaterial color="#ffffff" /></mesh>
       {[-1.1, -0.35, 0.35, 1.1].map(pz => <mesh key={pz} position={[0.81, 0.5, pz]}><boxGeometry args={[0.04, 1.0, 0.06]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
       <mesh position={[0.82, 0.93, 0]} material={mats.sign}><boxGeometry args={[0.02, 0.07, 2.4]} /></mesh>
+      {/* Schriftzug an der Wasserseite des Sockels */}
+      <mesh position={[0.832, 0.74, 0]} rotation={[0, Math.PI / 2, 0]} material={mats.letters}><planeGeometry args={[2.0, 0.5]} /></mesh>
+      {/* Steinsockel-Schild vor der Wache, zum Wasser gerichtet */}
+      <group position={[1.32, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[0, 0.05, 0]} castShadow receiveShadow><boxGeometry args={[1.06, 0.1, 0.2]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
+        <mesh position={[0, 0.2, 0]} castShadow><boxGeometry args={[0.96, 0.24, 0.08]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
+        <mesh position={[0, 0.2, 0.0415]} material={mats.plate}><planeGeometry args={[0.92, 0.23]} /></mesh>
+        <mesh position={[0, 0.2, -0.0415]} rotation={[0, Math.PI, 0]} material={mats.plate}><planeGeometry args={[0.92, 0.23]} /></mesh>
+        {[-0.38, 0.38].map(px => <mesh key={px} position={[px, 0.13, 0.16]}><boxGeometry args={[0.16, 0.06, 0.12]} /><meshStandardMaterial color="#4d7c4a" /></mesh>)}
+        {[-0.3, 0.3].map(px => <mesh key={'l' + px} position={[px, 0.12, 0.13]} material={mats.lamp}><boxGeometry args={[0.03, 0.03, 0.03]} /></mesh>)}
+      </group>
       {/* Turm */}
       <mesh position={[-0.05, 1.0 + 2.3, 0.1]} castShadow material={mats.tower}><boxGeometry args={[0.85, 4.6, 1.1]} /></mesh>
       <mesh position={[0.39, 3.3, 0.1]}><boxGeometry args={[0.08, 4.6, 0.26]} /><meshStandardMaterial color="#ffffff" /></mesh>

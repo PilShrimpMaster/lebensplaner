@@ -759,4 +759,4 @@ export function dockRects() {
   return out;
 }
 /** Liegeplatz deines Bootes: längsseits an der Südseite des Stegs vor deiner Wohnung (Kartenpunkte) */
-export function homeBerth() { const d = docks()[1]; return [(d.x + 1.35) * S + 200, (d.z + 0.3) * S + 150]; }
+export function homeBerth() { const d = docks()[1]; return [(d.x + 1.35) * S + 200, (d.z + 0.22) * S + 150]; }

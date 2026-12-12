@@ -250,11 +250,13 @@ function SliceBoat({ lightOn }) {
 }
 
 /* ---------- Fahrmodus ---------- */
+/** Dein Boot im gleichen Maßstab wie die übrigen Boote im Hafen */
+const BOAT_S = 0.58;
 const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, get boat() { return { at: homeBerth(), h: 0 }; } };
 /** Dein Boot liegt am Steg vor deiner Wohnung, solange du nicht damit fährst */
 export function ParkedBoat() {
   const [x, z] = w(...START.boat.at);
-  return <group position={[x, 0.21, z]}><SliceBoat lightOn={false} /></group>;
+  return <group position={[x, 0.21, z]} scale={BOAT_S}><SliceBoat lightOn={false} /></group>;
 }
 export function Drive({ mode, keys, rules, onNear, night }) {
   const ref = useRef(), lean = useRef();
@@ -290,23 +292,23 @@ export function Drive({ mode, keys, rules, onNear, night }) {
     const turn = (k.left ? 1 : 0) - (k.right ? 1 : 0);
     s.h += turn * dt * (boat ? 1.5 : 2.4) * Math.min(1, Math.abs(s.v) / 1 + (boat ? 0.3 : 0)) * (s.v < 0 ? -1 : 1);
     const nx = s.x + Math.cos(s.h) * s.v * dt, nz = s.z - Math.sin(s.h) * s.v * dt;
-    const L = boat ? 0.95 : 0.18, W = boat ? 0.32 : 0.07;
+    const L = boat ? 0.95 * BOAT_S : 0.18, W = boat ? 0.32 * BOAT_S : 0.07;
     if (rules.fits(nx, nz, s.h, L, W, boat)) { s.x = nx; s.z = nz; }
     // An Hauswänden und Ufern entlanggleiten statt abprallen
     else if (rules.fits(nx, s.z, s.h, L, W, boat)) { s.x = nx; s.v *= 0.9; }
     else if (rules.fits(s.x, nz, s.h, L, W, boat)) { s.z = nz; s.v *= 0.9; }
     else s.v *= -0.2;
     s.gy = s.gy == null ? rules.groundY(s.x, s.z) : s.gy + (rules.groundY(s.x, s.z) - s.gy) * Math.min(1, dt * 8);
-    const y = boat ? 0.21 + Math.sin(clock.elapsedTime * 2.2) * 0.012 : s.gy;
+    const y = boat ? 0.21 + Math.sin(clock.elapsedTime * 2.2) * 0.008 : s.gy;
     ref.current.position.set(s.x, y, s.z);
     ref.current.rotation.y = s.h;
     if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;
     // Verfolgerkamera
     const C = cam.current; C.yaw += ((C.keys.KeyE ? 1 : 0) - (C.keys.KeyQ ? 1 : 0)) * dt * 1.8;
-    const back = boat ? 3.2 : 1.5, up = (boat ? 1.8 : 0.85) * (1 + C.pitch), ch = s.h + C.yaw;
+    const back = boat ? 2.3 : 1.5, up = (boat ? 1.25 : 0.85) * (1 + C.pitch), ch = s.h + C.yaw;
     const f = 1 - Math.pow(0.004, dt);
     camera.position.lerp(new THREE.Vector3(s.x - Math.cos(ch) * back, y + up, s.z + Math.sin(ch) * back), f);
-    const ahead = (boat ? 1.6 : 0.9) * Math.cos(C.yaw); camera.lookAt(s.x + Math.cos(s.h) * ahead, y + (boat ? 0.3 : 0.15), s.z - Math.sin(s.h) * ahead);
+    const ahead = (boat ? 1.2 : 0.9) * Math.cos(C.yaw); camera.lookAt(s.x + Math.cos(s.h) * ahead, y + (boat ? 0.2 : 0.15), s.z - Math.sin(s.h) * ahead);
     // Nähe zu einem Ort melden
     let best = null, bd = boat ? 4 : 2.6;
     for (const p of PLACES) { const [px, pz] = w(p.x, p.y); const d = Math.hypot(px - s.x, pz - s.z); if (d < bd) { bd = d; best = p.id; } }
@@ -315,7 +317,7 @@ export function Drive({ mode, keys, rules, onNear, night }) {
   const lightOn = night > 0.3;
   return (
     <group ref={ref}>
-      <group ref={lean} scale={mode === 'scooter' ? 0.5 : 1}>
+      <group ref={lean} scale={mode === 'scooter' ? 0.5 : BOAT_S}>
         {mode === 'scooter' ? (
           <>
             <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[0.34, 0.08, 0.1]} /><meshStandardMaterial color="#ff3d8b" /></mesh>

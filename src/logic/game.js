@@ -121,6 +121,8 @@ const EPISODE = {
   privat: ['Café con Leche', 'Lichter über der Marina', 'Ein Abend in Little Havana'],
   sport: ['Spuren im Sand', 'Hitze am Ocean Drive', 'Lauf gegen die Sonne'],
   gesundheit: ['Ruhe vor dem Sturm', 'Der Leuchtturm', 'Atempause auf Key Biscayne'],
+  freundin: ['Abendrot in Coral Gables', 'Ein Tisch für zwei', 'Spaziergang am Wasser'],
+  freizeit: ['Ein Tag am Strand', 'Lichter am Riesenrad', 'Wochenende in Miami Beach'],
   none: ['Stille über der Bay', 'Wenn der Funk schweigt', 'Die ruhige Woche'],
 };
 export function episodeTitle(log, t = today()) {

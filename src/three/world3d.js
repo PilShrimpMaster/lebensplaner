@@ -100,7 +100,7 @@ export function sunPos(hour) {
 /** Vernachlässigung je Lebensbereich: 0 = alles gut, 1 = Sturm */
 export function neglect(cases, log, t = today()) {
   const out = {};
-  for (const area of ['schule', 'arbeit', 'privat', 'sport', 'gesundheit', 'freundin']) {
+  for (const area of ['schule', 'arbeit', 'privat', 'sport', 'gesundheit', 'freundin', 'freizeit']) {
     const open = cases.filter(c => c.status === 'open' && c.area === area);
     if (!open.length) { out[area] = 0; continue; }
     // Seit wann wartet der Bereich? Letzter Abschluss, aber frühestens seit der ältesten offenen Akte
