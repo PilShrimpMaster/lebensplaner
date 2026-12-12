@@ -8,6 +8,7 @@ import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
 import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, roadGraph, docks } from './cityplan.js';
 import { Glades } from './nature.jsx';
+import { Miami } from './miami.jsx';
 
 import { Icon } from '../components/ui.jsx';
 import { tmp, tmpColor, geos, windowMaterial, facadeMaterial, Instances, surfaceMaterial } from './shared.jsx';
@@ -177,8 +178,10 @@ function Streets({ streets, minor, parks, curbs }) {
 }
 
 /** Meer im Low-Poly-Stil: facettierte, langsam wogende Wellen */
-function Water({ color, night, onClick }) {
+function Water({ color, night, onClick, lite }) {
   const mat = useMemo(() => {
+    // Sparsamer Modus: matte, flache Wasserfläche ohne Wellen und ohne Sonnenspiegelung
+    if (lite) { const m = new THREE.MeshLambertMaterial({ emissive: '#3b1d6e' }); m.userData.uniforms = { uTime: { value: 0 } }; return m; }
     const m = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1, flatShading: true, emissive: '#3b1d6e' });
     m.userData.uniforms = { uTime: { value: 0 } };
     m.onBeforeCompile = sh => {
@@ -196,10 +199,10 @@ function Water({ color, night, onClick }) {
           normal = normalize(cross(dFdx(vWaveView), dFdy(vWaveView)));`);
     };
     return m;
-  }, []);
-  const geo = useMemo(() => new THREE.PlaneGeometry(220, 220, 150, 150), []);
+  }, [lite]);
+  const geo = useMemo(() => new THREE.PlaneGeometry(220, 220, lite ? 1 : 150, lite ? 1 : 150), [lite]);
   useEffect(() => { mat.color.set(color); mat.emissiveIntensity = night * 0.45; }, [mat, color, night]);
-  useFrame(({ clock }) => { mat.userData.uniforms.uTime.value = clock.elapsedTime; });
+  useFrame(({ clock }) => { if (!lite) mat.userData.uniforms.uTime.value = clock.elapsedTime; });
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.2, 0]} receiveShadow onClick={onClick} material={mat} geometry={geo} />;
 }
 
@@ -826,6 +829,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
   const city = useMemo(buildCity, []);
   const rules = useMemo(() => makeDriveRules(city), [city]);
   const shadow = quality === 'high';
+  const lite = quality === 'low'; // „3D sparsam“: keine Autos, Tiere, fahrenden Boote, Wolken und keine Spiegelungen im Wasser
   const containers = useMemo(buildContainers, []);
   const focus = selected ? PLACES.find(p => p.id === selected) : null;
   const { scene } = useThree();
@@ -837,10 +841,10 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <ambientLight intensity={0.25 + m.night * 0.35} color={m.night > 0.5 ? '#8f87ff' : '#ffffff'} />
       <directionalLight position={sun} intensity={m.sunIntensity} color={m.sun} castShadow={quality === 'high'}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={36} shadow-camera-bottom={-36} shadow-bias={-0.0004} shadow-normalBias={0.02} />
-      <Water color={m.water} night={m.night} onClick={() => onSelect(null)} />
+      <Water key={lite ? 'lite' : 'full'} color={m.water} night={m.night} onClick={() => onSelect(null)} lite={lite} />
       <Land points={LAND.mainland} color="#ffffff" kind="land" />
       {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : '#a7d86f'} kind="grass" />)}
-      <Glades mangroves={city.mangroves} shadow={shadow} />
+      <Glades mangroves={city.mangroves} shadow={shadow} lite={lite} />
       <Land points={LAND.beach} color="#f1dca6" />
       <Land points={LAND.key} color="#eedaa6" />
       <BeachSlopes />
@@ -858,12 +862,13 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Headquarters night={m.night} />
       <Docks />
       <Landmarks night={m.night} />
-      <FairClouds night={m.night} />
+      {!lite && <FairClouds night={m.night} />}
+      <Miami night={m.night} lite={lite} />
       <HomeApartment night={m.night} />
       <Lighthouse night={m.night} />
       <Hut glow={glow} />
-      <Traffic night={m.night} />
-      <Boats />
+      {!lite && <Traffic night={m.night} />}
+      {!lite && <Boats />}
       {storms.map(s => <Storm key={s.id} pos={s.pos} level={s.level} />)}
       {PLACES.map(p => <Marker key={p.id} place={p} stat={stats[p.id]} selected={selected === p.id} onSelect={onSelect} />)}
       <OrbitControls ref={controls} makeDefault enabled={!drive} enableDamping dampingFactor={0.08} minDistance={8} maxDistance={95}
@@ -906,7 +911,8 @@ export default function City3D({ stats, selected, onSelect, storms, alarm, glow,
   const h = hourOverride ?? (urlHour != null ? Number(urlHour) : hour);
   const m = moodAt(h);
   const mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  const q = quality === 'auto' ? (mobile ? 'low' : 'high') : quality;
+  const urlMode = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('modus') : null; // nur zum Testen
+  const q = urlMode || (quality === 'auto' ? (mobile ? 'low' : 'high') : quality);
   const labels = useRef([]);
   return (
     <div className="city3d" style={{ background: `linear-gradient(180deg, ${m.skyTop} 0%, ${m.skyBottom} 100%)` }}>

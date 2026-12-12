@@ -132,7 +132,10 @@ export const CURVES = [
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [221.3, 57.5, 246.7, 82.7];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181] };
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181],
+  // Wahrzeichen für das Miami-Gefühl (Kartenpunkte, je ein oder zwei Blöcke)
+  mtower: [221.8, 99.8, 232.2, 110.2], arena: [235.8, 29.8, 246.2, 40.2], museum: [235.8, 15.8, 246.2, 26.2],
+  wynwood: [207.8, 1.8, 232.2, 12.2], vizcaya: [235.8, 197.8, 246.2, 208.2], ballpark: [151.8, 127.8, 176.2, 138.2] };
 export const WHEEL = [343.5, -100]; // Riesenrad am Nordende von Miami Beach (Freizeit)
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
@@ -766,6 +769,8 @@ export function buildingSolids(city) {
   const [fx, fz] = reservedCenter('freundin'); out.push([fx - 0.05, fz - 0.05, 0.5, 0.42]);
   const [tx, tz] = reservedCenter('freedom'); out.push([tx, tz + 0.1, 0.52, 0.47]);
   const [wx, wz] = w(...WHEEL); out.push([wx, wz, 0.36, 0.5]); // Riesenrad (Stützen)
+  for (const [k, hx, hz] of [['mtower', 0.5, 0.5], ['arena', 0.62, 0.62], ['museum', 0.6, 0.45], ['vizcaya', 0.45, 0.45], ['ballpark', 1.45, 0.6]]) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, hx, hz]); }
+  { const [cx, cz] = reservedCenter('wynwood'); out.push([cx - 0.8, cz, 0.6, 0.5], [cx + 0.8, cz, 0.6, 0.5]); }
   for (const k of ['campus', 'skyline']) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, 0.62, 0.62]); }
   const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.55, 1.36, 0.14]);
   const [kx, kz] = w(...CLINIC); out.push([kx, kz, 0.36, 0.36]);

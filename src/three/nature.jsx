@@ -33,7 +33,7 @@ function shapeGeo(poly, y, grow = 1) {
 }
 const off = (m, f = -1) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f * 2; return m; };
 
-export function Glades({ mangroves = [], shadow = false }) {
+export function Glades({ mangroves = [], shadow = false, lite = false }) {
   const g = geos();
   const flora = useMemo(() => buildCity().flora, []);
   const data = useMemo(() => {
@@ -54,7 +54,7 @@ export function Glades({ mangroves = [], shadow = false }) {
     return { lakeGeos, shoreGeos, chanGeos, bankGeos, trailGeos, posts, cypTiers, oakCrowns, moss, pineCrowns, fans };
   }, [flora]);
   const mats = useMemo(() => ({
-    water: off(facetWaterMaterial('#2a5f6e', 0.8, 3), -2),
+    water: lite ? off(new THREE.MeshLambertMaterial({ color: '#2a5f6e' }), -2) : off(facetWaterMaterial('#2a5f6e', 0.8, 3), -2),
     shore: off(surfaceMaterial('marsh', { color: '#6b6a40' })),
     road: off(surfaceMaterial('asphalt', { color: '#5c5768' }), -3),
     dirt: off(surfaceMaterial('sand', { color: '#a88b5c' }), -3),
@@ -68,7 +68,7 @@ export function Glades({ mangroves = [], shadow = false }) {
     white: new THREE.MeshStandardMaterial({ color: '#fbfbf7', roughness: 0.7 }),
     leg: new THREE.MeshStandardMaterial({ color: '#2b2b2b' }),
     spike: new THREE.MeshStandardMaterial({ color: '#7d5fd0', roughness: 0.8 }),
-  }), []);
+  }), [lite]);
   // Stilles Wasser: keine Wellenbewegung (uTime bleibt 0, nur die Facetten glitzern)
   const G = useMemo(() => ({
     blade: new THREE.ConeGeometry(0.05, 0.22, 4).translate(0, 0.11, 0),
@@ -121,13 +121,13 @@ export function Glades({ mangroves = [], shadow = false }) {
       <Instances items={f.pickerel} geometry={G.cone} material={mats.spike} set={S_.spike} />
       <Instances items={f.pads} geometry={G.disc} material={mats.pad} set={S_.pad} />
       <Instances items={f.pads.filter(p => p[3])} geometry={G.body} material={mats.white} set={S_.flower} />
-      <Instances items={f.egrets} geometry={G.body} material={mats.white} set={S_.egBody} />
-      <Instances items={f.egrets} geometry={g.stem} material={mats.white} set={S_.egNeck} />
-      <Instances items={f.egrets} geometry={g.stem} material={mats.leg} set={S_.egLeg} />
+      {!lite && <>
+        <Instances items={f.egrets} geometry={G.body} material={mats.white} set={S_.egBody} />
+        <Instances items={f.egrets} geometry={g.stem} material={mats.white} set={S_.egNeck} />
+        <Instances items={f.egrets} geometry={g.stem} material={mats.leg} set={S_.egLeg} />
+      </>}
       <Mangroves data={mangroves} />
-      <Crocodiles />
-      <Airboat />
-      <FlyingEgrets />
+      {!lite && <><Crocodiles /><Airboat /><FlyingEgrets /></>}
     </group>
   );
 }
