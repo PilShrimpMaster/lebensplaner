@@ -361,3 +361,10 @@ body:has(.app.world) { overflow: hidden; }
   .menu button span { font-size: .64rem; }
   .map-tools .btn { padding: 6px 10px; }
 }
+
+/* Seitenaufbau ohne Karte: Inhalt mittig, Menü unten links, Platz für Menü und Plus-Knopf */
+.app.pages .page-main { max-width: 920px; margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 18px calc(104px + env(safe-area-inset-bottom)); }
+.app.pages .page-head { padding-top: 6px; }
+.app.pages .view > section, .app.pages .view > .card, .app.pages .view > details { margin-top: 18px; }
+.app.pages .fab, .app.pages .fab:active { bottom: calc(12px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); }
+.app.pages .brand-float { position: absolute; pointer-events: none; }
