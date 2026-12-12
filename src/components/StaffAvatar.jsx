@@ -8,7 +8,7 @@ const LOOKS = {
   debra:    { bg: ['#b18cff', '#4f3591'], skin: '#f2c8a8', skinD: '#d9a585', hair: '#3a2416', hairD: '#24160d', style: 'ponytail', outfit: 'jacket', cloth: '#5b5446', clothD: '#3f3a30', inner: '#9ca3af', lashes: true, beltBadge: true, smirk: true, freckles: true, eye: '#4a6b8a', brow: '#3a2416' },
   batista:  { bg: ['#4fe3a1', '#1f7a55'], skin: '#c48b62', skinD: '#a26c47', hair: '#1c1410', hairD: '#0b0806', style: 'slick', outfit: 'suit', cloth: '#8a7458', clothD: '#6b5843', tie: '#d9b36a', mustache: '#1c1410', soul: true, hat: '#3b342d', hatBand: '#1c1917', chain: true, eye: '#2e1d12', brow: '#1c1410' },
   quinn:    { bg: ['#ff4f8b', '#8c1f47'], skin: '#efc2a0', skinD: '#d29e7c', hair: '#6b4a2b', hairD: '#4a321c', style: 'messy', outfit: 'leather', cloth: '#5a3b26', clothD: '#3f281a', inner: '#9aa3ad', stubble: '#6b4a2b', eye: '#4f8a9a', brow: '#5a3d22' },
-  masuka:   { bg: ['#7ed957', '#3a7a23'], skin: '#e3b98f', skinD: '#c49a70', hair: '#1f1f1f', hairD: '#000', style: 'bald', outfit: 'labcoat', cloth: '#f8fafc', clothD: '#cbd5e1', inner: '#f97316', glasses: true, grin: true, eye: '#2a1a10', brow: '#121212' },
+  masuka:   { bg: ['#7ed957', '#3a7a23'], skin: '#e3b98f', skinD: '#c49a70', hair: '#1f1f1f', hairD: '#000', style: 'bald', outfit: 'records', cloth: '#bfe6cf', clothD: '#93c9ab', glasses: 'rimless', lanyard: true, eye: '#2a1a10', brow: '#121212' },
 };
 
 export default function StaffAvatar({ id, size = 64 }) {
@@ -35,6 +35,11 @@ export default function StaffAvatar({ id, size = 64 }) {
     blazer: <><path d={torso} fill={g('cloth')} /><path d="M42 71 L50 86 L58 71 Z" fill={L.inner} /><path d="M43 71 L50 82 L57 71 Q55 75 50 77 Q45 75 43 71 Z" fill={L.skin} /><path d="M42 71 L46 84 L39 94 L35 75 Z M58 71 L54 84 L61 94 L65 75 Z" fill={L.clothD} />{L.necklace && <path d="M44 72 Q50 79 56 72" stroke="#facc15" strokeWidth="1" fill="none" />}</>,
     leather: <><path d={torso} fill={g('cloth')} /><path d="M43 71 L50 80 L57 71 L59 100 L41 100 Z" fill={L.inner} /><path d="M42 71 L38 86 L43 100 M58 71 L62 86 L57 100" stroke={L.clothD} strokeWidth="2.5" fill="none" /><path d="M36 74 L33 84 M64 74 L67 84" stroke="#ffffff" strokeOpacity="0.15" strokeWidth="1.5" /><path d="M41 90 L41 100" stroke="#9ca3af" strokeWidth="0.8" strokeDasharray="1 1" /></>,
     jacket: <><path d={torso} fill={g('cloth')} /><path d="M42 72 Q50 80 58 72 L57 100 L43 100 Z" fill={L.inner} /><path d="M42 72 L39 100 M58 72 L61 100" stroke={L.clothD} strokeWidth="2" /><path d="M36 76 Q34 84 36 92" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="2" fill="none" /></>,
+    records: <><path d={torso} fill={g('cloth')} />
+      {Array.from({ length: 18 }, (_, k) => <path key={'st' + k} d={`M${16 + k * 4} 76 L${16 + k * 4} 100`} stroke="#ffffff" strokeOpacity="0.35" strokeWidth="0.8" />)}
+      {[[24, 86], [31, 95], [36, 80], [62, 79], [68, 92], [76, 86], [42, 96], [58, 97], [28, 79], [72, 98]].map(([x, y]) => <g key={x + '-' + y}><circle cx={x} cy={y} r="2.6" fill="#1f2937" /><circle cx={x} cy={y} r="1" fill={(x + y) % 3 ? '#dc2626' : '#2563eb'} /></g>)}
+      <path d="M42 71 L50 79 L44 84 L37 74 Z M58 71 L50 79 L56 84 L63 74 Z" fill="#cfeedd" stroke={L.clothD} strokeWidth="0.6" />
+      <rect x="55" y="84" width="11" height="9" fill="none" stroke={L.clothD} strokeWidth="0.7" /></>,
     labcoat: <><path d={torso} fill={g('cloth')} stroke="#cbd5e1" strokeWidth="0.6" /><path d="M43 71 L50 86 L57 71 Z" fill={L.inner} /><circle cx="47" cy="77" r="1.2" fill="#22d3ee" /><circle cx="52" cy="81" r="1.2" fill="#facc15" /><path d="M43 71 L48 84 L42 96 L37 74 Z M57 71 L52 84 L58 96 L63 74 Z" fill="#e2e8f0" /><path d="M50 86 L50 100" stroke="#cbd5e1" /><rect x="60" y="85" width="10" height="7" rx="1" fill="#e2e8f0" stroke="#cbd5e1" strokeWidth="0.5" /><path d="M62 85 L62 83 M65 85 L65 82" stroke="#2563eb" strokeWidth="1" /></>,
   }[L.outfit];
   const eyes = (
@@ -66,6 +71,7 @@ export default function StaffAvatar({ id, size = 64 }) {
         <path d="M0 70 L100 58 L100 100 L0 100 Z" fill="#000" opacity="0.12" />
         {hairBack}
         {body}
+        {L.lanyard && <><path d="M44 72 L46 92 M56 72 L52 92" stroke="#475569" strokeWidth="0.8" fill="none" /><rect x="44" y="91" width="10" height="9" rx="1.2" fill="#111827" /><rect x="45.5" y="92.5" width="7" height="4" fill="#e5e7eb" /><rect x="46" y="93" width="2.5" height="3" fill="#60a5fa" /></>}
         {L.chain && <path d="M44 73 Q50 80 56 73" stroke="#facc15" strokeWidth="1.2" fill="none" />}
         {L.chainBadge && <><path d="M44 72 L50 84 L56 72" stroke="#d1d5db" strokeWidth="0.8" fill="none" /><path d="M46.5 84 l3.5 -2.6 l3.5 2.6 l-0.9 4.4 l-2.6 1.8 l-2.6 -1.8 Z" fill="#facc15" stroke="#a16207" strokeWidth="0.7" /></>}
         {L.beltBadge && <path d="M63 90 l3.5 -2.6 l3.5 2.6 l-0.9 4.4 l-2.6 1.8 l-2.6 -1.8 Z" fill="#facc15" stroke="#a16207" strokeWidth="0.7" />}
@@ -86,7 +92,8 @@ export default function StaffAvatar({ id, size = 64 }) {
           : <path d="M36.5 39.5 Q41.5 36.8 46.5 39 M53.5 39 Q58.5 36.8 63.5 39.5" stroke={L.brow} strokeWidth="2.2" fill="none" strokeLinecap="round" />}
         {L.stern && <path d="M48.5 38 L48.5 41 M51.5 38 L51.5 41" stroke={L.skinD} strokeWidth="0.8" />}
         {eyes}
-        {L.glasses && <g stroke="#111" strokeWidth="1.8" fill="#bfdbfe" fillOpacity="0.15"><rect x="35" y="40" width="13" height="10" rx="3" /><rect x="52" y="40" width="13" height="10" rx="3" /><path d="M48 44 Q50 42.6 52 44 M35 43 L31 42 M65 43 L69 42" fill="none" /></g>}
+        {L.glasses === 'rimless' && <g stroke="#9ca3af" strokeWidth="0.9" fill="#e0f2fe" fillOpacity="0.18"><rect x="35" y="41" width="13" height="8.5" rx="2.5" /><rect x="52" y="41" width="13" height="8.5" rx="2.5" /><path d="M48 44 Q50 43 52 44 M35 43 L31 42 M65 43 L69 42" fill="none" stroke="#9ca3af" strokeWidth="1.2" /></g>}
+        {L.glasses === true && <g stroke="#111" strokeWidth="1.8" fill="#bfdbfe" fillOpacity="0.15"><rect x="35" y="40" width="13" height="10" rx="3" /><rect x="52" y="40" width="13" height="10" rx="3" /><path d="M48 44 Q50 42.6 52 44 M35 43 L31 42 M65 43 L69 42" fill="none" /></g>}
         {/* Nase */}
         <path d="M50 46 Q48 52 47 54 Q49.5 56 52.5 54.5" stroke={L.skinD} strokeWidth="1.3" fill="none" strokeLinecap="round" />
         <ellipse cx="50" cy="51" rx="1.4" ry="3" fill="#ffffff" opacity="0.12" />

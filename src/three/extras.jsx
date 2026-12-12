@@ -35,7 +35,7 @@ function Umbrellas() {
 /* ---------- Volle Marina ---------- */
 function MarinaBoats() {
   const [x, z] = w(257, 250);
-  const boats = [[0.2, -0.85], [0.9, -0.85], [1.6, -0.85], [0.55, -0.05], [1.25, -0.05], [1.6, 0.75], [0.9, 0.75]];
+  const boats = [[1.6, -0.85], [0.55, -0.05], [1.25, -0.05], [1.6, 0.75], [0.9, 0.75]];
   return (
     <group position={[x, 0.42, z]}>
       {boats.map(([bx, bz], i) => (
@@ -212,7 +212,12 @@ function SliceBoat({ lightOn }) {
 }
 
 /* ---------- Fahrmodus ---------- */
-const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [270, 238], h: Math.PI / 2 } };
+const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [262.4, 244.8], h: 0 } };
+/** Dein Boot liegt am Steg vor deiner Wohnung, solange du nicht damit fährst */
+export function ParkedBoat() {
+  const [x, z] = w(...START.boat.at);
+  return <group position={[x, 0.24, z]}><SliceBoat lightOn={false} /></group>;
+}
 export function Drive({ mode, keys, rules, onNear, night }) {
   const ref = useRef(), lean = useRef();
   const st = useRef(null), near = useRef(null);

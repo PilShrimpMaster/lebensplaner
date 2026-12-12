@@ -11,7 +11,7 @@ import { Glades } from './nature.jsx';
 
 import { Icon } from '../components/ui.jsx';
 import { tmp, tmpColor, geos, windowMaterial, Instances, surfaceMaterial } from './shared.jsx';
-import { Extras, Drive } from './extras.jsx';
+import { Extras, Drive, ParkedBoat } from './extras.jsx';
 import { Landmarks, HomeApartment } from './landmarks.jsx';
 
 function shapeFrom(points) {
@@ -489,6 +489,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
         minPolarAngle={0.25} maxPolarAngle={1.2} screenSpacePanning={false} />
       <CameraRig focus={focus} controls={controls} drive={drive} />
       <Extras unlocked={unlocked} night={m.night} />
+      {drive !== 'boat' && <ParkedBoat />}
       {drive && <Drive mode={drive} keys={keys} rules={rules} onNear={onNear} night={m.night} />}
       <LabelProjector labels={labels} stats={stats} />
       {quality === 'high' && (
