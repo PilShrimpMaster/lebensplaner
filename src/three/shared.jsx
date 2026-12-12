@@ -120,6 +120,35 @@ export function facadeMaterial(o = {}) {
   return m;
 }
 
+/**
+ * Facettiertes Wasser ohne Höhenbewegung: Die Normalen werden pro Fragment aus einem Dreiecksraster
+ * und derselben Wellenfunktion wie beim Meer berechnet. So sieht kleines Wasser (Everglades) aus wie das Meer.
+ */
+export function facetWaterMaterial(color = '#24606d', cell = 1.47, amp = 1) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.12 });
+  m.userData.uniforms = { uTime: { value: 0 }, uCell: { value: cell }, uAmp: { value: amp } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, m.userData.uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vFW; uniform float uTime, uCell, uAmp;
+      float wv(vec2 q) { return uAmp * (sin(q.x * 0.9 + uTime * 0.8) * 0.05 + cos(q.y * 1.1 - uTime * 0.6) * 0.05 + sin((q.x + q.y) * 2.3 + uTime * 1.3) * 0.02); }`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        {
+          vec2 q = vec2(vFW.x, -vFW.z) / uCell, c = floor(q), f = fract(q);
+          vec2 a = c, b = c + (f.x + f.y > 1.0 ? vec2(1.0, 1.0) : vec2(1.0, 0.0)), d = c + (f.x + f.y > 1.0 ? vec2(0.0, 1.0) : vec2(0.0, 1.0));
+          if (f.x + f.y > 1.0) a = c + vec2(1.0, 0.0);
+          vec3 A = vec3(a * uCell, wv(a * uCell)), B = vec3(b * uCell, wv(b * uCell)), D = vec3(d * uCell, wv(d * uCell));
+          vec3 nl = normalize(cross(B - A, D - A)); if (nl.z < 0.0) nl = -nl;
+          vec3 nw = vec3(nl.x, nl.z, -nl.y); // Ebene: lokal (x, y, Höhe) -> Welt (x, Höhe, -z)
+          normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
+        }`);
+  };
+  return m;
+}
+
 export function Instances({ items, geometry, material, shadow, set }) {
   const ref = useRef();
   useLayoutEffect(() => {

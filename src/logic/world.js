@@ -64,8 +64,8 @@ export const PLACES = [
   { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Arbeit & Schule', area: 'arbeit',     x: 236, y: 70 },
   { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 243 },
   { id: 'freundin', name: 'Rita', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
-  { id: 'stadium',  name: 'Fußballplatz',    sub: 'Sport',          area: 'sport',      x: 163, y: 175 },
+  { id: 'stadium',  name: 'Sport',           sub: 'Fußballplatz',         area: 'sport',      x: 163, y: 175 },
   { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },
   { id: 'glades',   name: 'Everglades',      sub: 'Geheime Hütte',  area: null,         x: 48,  y: 150 },
-  { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 226, y: -98 },
+  { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 200, y: -100 },
 ];

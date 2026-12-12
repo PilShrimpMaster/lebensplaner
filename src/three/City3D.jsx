@@ -681,26 +681,11 @@ function LabelProjector({ labels, stats }) {
 }
 
 function Marker({ place, stat, selected, onSelect }) {
-  const ref = useRef();
   const [x, z] = w(place.x, place.y);
-  const color = place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066';
-  const active = stat.due > 0;
-  const top = place.id === 'hq' ? 7.0 : 3.2;
-  useFrame(({ clock }) => {
-    if (!ref.current) return;
-    ref.current.position.y = top + Math.sin(clock.elapsedTime * 2 + x) * 0.18;
-    ref.current.rotation.y = clock.elapsedTime * 1.2;
-  });
   const select = e => { e.stopPropagation(); onSelect(place.id); };
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 1.6, 0]} onClick={select} visible={false}><cylinderGeometry args={[1.4, 1.4, 3, 8]} /><meshBasicMaterial /></mesh>
-      {active && (
-        <mesh ref={ref} onClick={select} scale={stat.over ? 1.25 : 1}>
-          <octahedronGeometry args={[0.38, 0]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.4} toneMapped={false} />
-        </mesh>
-      )}
     </group>
   );
 }

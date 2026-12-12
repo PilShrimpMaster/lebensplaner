@@ -321,8 +321,8 @@ const district = (x, y) => (DIST.find(([, cx, cy, rr]) => Math.hypot(x - cx, y -
 
 /* ---------- Miami Beach ---------- */
 const lerpEdge = (pts, y) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; if (y >= y1 && y <= y2) return x1 + (x2 - x1) * (y - y1) / (y2 - y1); } return pts[pts.length - 1][0]; };
-const BEACH_W = [[330, -160], [334, -60], [334, -40], [338, 20], [346, 80], [352, 130], [346, 196]];
-const BEACH_E = [[350, -160], [354, -60], [352, -40], [358, 30], [366, 90], [366, 150], [356, 204]];
+const BEACH_W = [[331, -112], [334, -60], [334, -40], [338, 20], [346, 80], [352, 130], [346, 196]];
+const BEACH_E = [[351, -112], [354, -60], [352, -40], [358, 30], [366, 90], [366, 150], [356, 204]];
 export const beachAt = (y, f) => { const a = lerpEdge(BEACH_W, y), b = lerpEdge(BEACH_E, y); return a + (b - a) * f; };
 
 let CACHE;
@@ -523,7 +523,7 @@ export function buildCity() {
   // Miami Beach: Uferstraße, Art-déco-Hotels, Palmenstrand
   {
     const r = rng(51);
-    for (let y = -100; y < 192; y += 8) { seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2); edges.push({ pts: [[beachAt(y, 0.14), y], [beachAt(y + 8, 0.14), y + 8]], wd: 2.2, major: true }); }
+    for (let y = -92; y < 192; y += 8) { seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2); edges.push({ pts: [[beachAt(y, 0.14), y], [beachAt(y + 8, 0.14), y + 8]], wd: 2.2, major: true }); }
     seg(303, 243, 318, 238, 2.2); seg(318, 238, 327, 242, 2.2); // Straße auf Key Biscayne bis kurz vor den Leuchtturm
     edges.push({ pts: [[303, 243], [318, 238], [327, 242]], wd: 2.2 });
     for (let y = -76; y < 186; y += 12) {
@@ -686,7 +686,7 @@ export function majorCrossings() {
 export function beachRuns() {
   const p = polys();
   const pick = [
-    [p.beach, (x, y) => x > beachAt(y, 0.55) && y > -150 && y < 200],          // Atlantikseite von Miami Beach
+    [p.beach, (x, y) => x > beachAt(y, 0.55) && y > -96 && y < 196],          // Atlantikseite von Miami Beach
     [p.key, (x, y) => y > 250 || x > 336],                                       // Südseite von Key Biscayne
     [p.main, (x, y) => y > 258 && y < 300 && x > 200],                           // Bucht südlich deiner Wohnung
     [p.main, (x, y) => y > -50 && y < 10 && x > 240],                            // Nordufer

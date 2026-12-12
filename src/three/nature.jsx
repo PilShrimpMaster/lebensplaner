@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { w, rng, CHANNELS, TRAILS } from './world3d.js';
 import { lakePolys, gladesPoly, inPoly, distLine, smoothLine } from './cityplan.js';
-import { tmp, tmpColor, geos, Instances, surfaceMaterial } from './shared.jsx';
+import { tmp, tmpColor, geos, Instances, surfaceMaterial, facetWaterMaterial } from './shared.jsx';
 
 const GY = 0.785; // Oberkante der Everglades
 
@@ -64,7 +64,7 @@ export function Glades({ mangroves = [] }) {
     return { lakeGeos, shoreGeos, chanGeos, trailGeos, posts, grass, cypress, pads };
   }, []);
   const mats = useMemo(() => ({
-    water: surfaceMaterial('water', { color: '#3f8088', roughness: 0.3, metalness: 0.15 }),
+    water: facetWaterMaterial('#25607a', 0.7, 6),
     shore: surfaceMaterial('marsh', { color: '#5d6b3c' }),
     road: surfaceMaterial('asphalt', { color: '#5c5768' }),
     dirt: surfaceMaterial('sand', { color: '#a88b5c' }),
