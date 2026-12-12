@@ -83,7 +83,7 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 const TOWER = ['#c9d4e8', '#9fb3cf', '#d8e0ee', '#8aa0c0', '#b7c6de', '#e8e2d4', '#cfc6b8'];
 const GLASS = ['#7fb4d8', '#5c8fb8', '#9cc9e0', '#6aa5c9', '#88c0c8'];
 const PASTEL = ['#ffd1dc', '#b9f3e4', '#ffe7a8', '#cfe8ff', '#f7c6ff', '#fff3e0', '#d9f99d', '#fecaca'];
-const HAVANA = ['#ffb4a2', '#ffd166', '#06d6a0', '#8ecae6', '#f4a261', '#e9c46a', '#f28482', '#84dcc6'];
+const HAVANA = ['#ffd0c2', '#ffe39a', '#a8ead2', '#bfe1f2', '#f8cfa4', '#f1e0a5', '#f6b8b4', '#bfeee3'];
 const AWNING = ['#e63946', '#2a9d8f', '#1d3557', '#f4a261', '#ffffff'];
 const VILLA = ['#f2d0a9', '#f5e1c8', '#efd9b4', '#fbe8d3', '#e8c39e'];
 const TERRA = ['#c8553d', '#b5523b', '#d2693c', '#a84a32'];
@@ -96,69 +96,145 @@ const MANGROVE = ['#2d5e3e', '#30663f', '#284f36'];
 
 const B0 = 0.6; // Unterkante der Gebäude (Land-Oberkante ≈ 0.65)
 
-/* ---------- Bausteine ----------
- * Teil: [art, x, y, z, breite, höhe, tiefe, farbe, drehung]
- * Arten: tw = Hochhaus (dichte Fenster), tc = runder Turm, hw = Haus (wenige Fenster),
- *        bx = schlicht, hip = Walmdach, gab = Satteldach (First entlang z), neon = Leuchtband */
-function tower(P, x, z, fw, fd, H, r) {
-  const glass = r() < 0.35, col = pick(r, glass ? GLASS : TOWER), style = r();
-  let top, tw = fw, td = fd;
-  if (style < 0.22 && fw > 0.75 && Math.abs(fw - fd) < 0.35) {
-    const d = Math.min(fw, fd);
-    P.push(['tc', x, B0, z, d, H, d, col]);
-    P.push(['tc', x, B0 + H, z, d * 0.7, 0.25, d * 0.7, '#e5e7eb']);
-    top = B0 + H; tw = td = 0;
-  } else if (style < 0.55) {
-    const h1 = H * 0.55, h2 = H * 0.28, h3 = H * 0.17;
-    P.push(['tw', x, B0, z, fw, h1, fd, col], ['tw', x, B0 + h1, z, fw * 0.8, h2, fd * 0.8, col], ['tw', x, B0 + h1 + h2, z, fw * 0.58, h3, fd * 0.58, col]);
-    top = B0 + H; tw = fw * 0.58; td = fd * 0.58;
-  } else if (style < 0.75) {
-    // Sockel plus schlanker Turm
-    const hb = Math.min(1.2, H * 0.25);
-    P.push(['tw', x, B0, z, fw, hb, fd, pick(r, TOWER)], ['tw', x, B0 + hb, z, fw * 0.66, H - hb, fd * 0.66, col]);
-    top = B0 + H; tw = fw * 0.66; td = fd * 0.66;
-  } else {
-    P.push(['tw', x, B0, z, fw, H, fd, col]); flatRoof(P, x, B0 + H, z, fw, fd, r, '#e5e7eb'); P.push(['bx', x, B0 + H, z, fw * 0.4, 0.2, fd * 0.4, '#cbd5e1']);
-    top = B0 + H; tw = fw; td = fd;
-  }
-  if (tw && r() < 0.45) P.push(['neon', x, top - 0.14, z, tw + 0.04, 0.07, td + 0.04, pick(r, NEON)]);
-  if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.04, 0.6 + r() * 0.6, 0.04, '#9ca3af']);
+/* ---------- Bausteine (Low-Poly) ----------
+ * Teil: [art, x, y, z, breite, höhe, tiefe, farbe, drehung, neigung]
+ * Arten: tw = Hochhauswand, gl = Glasfassade, tc = runder Glasturm, hw = Wand mit Fenstern,
+ *        sf = Ladenfront (große Scheiben), bx = schlicht, cy = Zylinder, hip = Walmdach,
+ *        gab = Satteldach (First entlang z), aw = gestreifte Markise, neon = Leuchtband
+ * Stockwerke sind 0.3 hoch; die Fassaden-Shader setzen die Fenster passend an jede Wand. */
+const FLOOR = 0.3, GF = 0.26;
+const WALL = ['#f6f1e7', '#fbf8f2', '#efe6d6', '#f3e4d0', '#e8edf1', '#fff7ea'];
+const SOFT = ['#f7d9b5', '#cfe6f2', '#f6cdc4', '#d8eccf', '#f3e2a9', '#e3d5f2'];
+const TRIM = ['#e5484d', '#2f80ed', '#16a3a3', '#f2994a', '#8b5e3c', '#5b6b7f', '#d94f70'];
+const FRAME = ['#f4f6f8', '#e6eaee', '#d3dae2', '#ffffff'];
+const ROT = { '0,1': 0, '0,-1': Math.PI, '1,0': Math.PI / 2, '-1,0': -Math.PI / 2 };
+
+/** Klimagerät mit Lüfter */
+function ac(P, x, y, z, r) {
+  const turn = r() < 0.5;
+  P.push(['bx', x, y, z, turn ? 0.09 : 0.13, 0.075, turn ? 0.13 : 0.09, '#eef1f4'], ['cy', x + (turn ? 0 : 0.025), y + 0.075, z + (turn ? 0.025 : 0), 0.055, 0.008, 0.055, '#5b6472']);
 }
 
-function midrise(P, x, z, fw, fd, r) {
-  const H = 0.8 + Math.pow(r(), 1.3) * 2;
-  P.push(['tw', x, B0, z, fw, H, fd, pick(r, r() < 0.6 ? PASTEL : TOWER)]);
-  const rim = flatRoof(P, x, B0 + H, z, fw, fd, r);
-  if (rim !== '#f8fafc') P.push(['bx', x, B0 + 0.3, z, fw + 0.012, 0.035, fd + 0.012, rim]); // Farbstreifen über dem Erdgeschoss
-  if (r() < 0.5) { const s = r() < 0.5 ? 1 : -1; P.push(['aw', x, B0 + 0.2, z + s * (fd / 2 + 0.04), fw * 0.8, 0.035, 0.09, pick(r, AWNING)]); }
-}
-
-function rowHouse(P, x, z, fw, fd, r) {
-  const H = 0.36 + r() * 0.42;
-  P.push(['hw', x, B0, z, fw, H, fd, pick(r, HAVANA)]);
-  flatRoof(P, x, B0 + H, z, fw, fd, r, '#fff7ed');
-  if (r() < 0.6) { // gestreifte Markise an einer Seite
-    const s = r() < 0.5 ? 1 : -1, ax = r() < 0.5;
-    P.push(['aw', ax ? x + s * (fw / 2 + 0.03) : x, B0 + 0.2, ax ? z : z + s * (fd / 2 + 0.03), ax ? 0.07 : fw * 0.8, 0.04, ax ? fd * 0.8 : 0.07, pick(r, AWNING)]);
-  }
-}
-
-/** Flachdach im Low-Poly-Stil: farbige Dachkante, vertieftes Dach, Klimageräte */
-const TRIM = ['#e5484d', '#3b82f6', '#14b8a6', '#f59e0b', '#f8fafc', '#8b5cf6'];
-function flatRoof(P, x, top, z, fw, fd, r, rim = pick(r, TRIM)) {
-  P.push(['bx', x, top, z, fw + 0.04, 0.06, fd + 0.04, rim], ['bx', x, top + 0.005, z, fw - 0.03, 0.045, fd - 0.03, '#a8adb6']);
-  const n = r() < 0.75 ? 1 + Math.floor(r() * 2) : 0;
-  for (let k = 0; k < n; k++) P.push(['bx', x + (r() - 0.5) * fw * 0.5, top + 0.05, z + (r() - 0.5) * fd * 0.5, 0.1 + r() * 0.05, 0.06, 0.08, '#dfe3e8']);
+/** Flachdach: kräftige farbige Brüstung mit Blende, hellgraue Dachfläche, Klimageräte, manchmal ein Wassertank */
+function flatRoof(P, x, top, z, fw, fd, r, rim = pick(r, TRIM), extras = true) {
+  const t = 0.035, W = fw + 0.04, D = fd + 0.04, h = 0.08;
+  P.push(['bx', x, top - 0.055, z, fw + 0.03, 0.06, fd + 0.03, rim]); // Blende unter der Brüstung
+  P.push(['bx', x, top, z + D / 2 - t / 2, W, h, t, rim], ['bx', x, top, z - D / 2 + t / 2, W, h, t, rim],
+    ['bx', x + W / 2 - t / 2, top, z, t, h, D - 2 * t, rim], ['bx', x - W / 2 + t / 2, top, z, t, h, D - 2 * t, rim]);
+  P.push(['bx', x, top, z, W - 0.02, 0.025, D - 0.02, '#d5d8dd']);
+  if (!extras) return rim;
+  const n = Math.max(1, Math.min(3, Math.floor(fw * fd * 5 * r() + 0.6)));
+  for (let k = 0; k < n; k++) ac(P, x + (r() - 0.5) * (fw - 0.2), top + 0.025, z + (r() - 0.5) * (fd - 0.2), r);
+  if (fw * fd > 0.35 && r() < 0.35) { const tx = x + (r() - 0.5) * (fw - 0.25), tz = z + (r() - 0.5) * (fd - 0.25); P.push(['cy', tx, top + 0.025, tz, 0.13, 0.15, 0.13, '#b9bec6'], ['cy', tx, top + 0.175, tz, 0.14, 0.02, 0.14, '#8d939c']); }
   return rim;
 }
 
+/** Gesims-Band rund um das Gebäude */
+const band = (P, x, y, z, fw, fd, col, h = 0.025, o = 0.03) => P.push(['bx', x, y, z, fw + o, h, fd + o, col]);
+
+/** Schräge, gestreifte Markise an der Seite face = [fx, fz] */
+function awning(P, x, y, z, fw, fd, face, col, share = 0.82) {
+  const [fx, fz] = face, along = fx ? fd : fw, dep = 0.12;
+  P.push(['aw', x + fx * (fw / 2 + dep * 0.4), y, z + fz * (fd / 2 + dep * 0.4), along * share, 0.012, dep, col, ROT[face.join(',')], 0.6]);
+}
+
+/** Pflanzkübel links und rechts vor der Tür */
+function planters(P, x, z, fw, fd, face) {
+  const [fx, fz] = face, along = fx ? fd : fw;
+  for (const s of [-1, 1]) {
+    const px = x + fx * (fw / 2 + 0.05) + (fx ? 0 : s * along * 0.42), pz = z + fz * (fd / 2 + 0.05) + (fz ? 0 : s * along * 0.42);
+    P.push(['bx', px, B0 + 0.04, pz, 0.05, 0.04, 0.05, '#8a6a4a'], ['bx', px, B0 + 0.08, pz, 0.04, 0.05, 0.04, '#3f9b4a']);
+  }
+}
+
+/** Laden mit großer Schaufensterfront, Markise und farbiger Dachkante (1–2 Geschosse) */
+function shop(P, x, z, fw, fd, r, face, walls = WALL) {
+  const wall = pick(r, walls), trim = pick(r, TRIM), two = r() < 0.5;
+  P.push(['sf', x, B0, z, fw, GF, fd, wall]);
+  let top = B0 + GF;
+  if (two) { band(P, x, top - 0.012, z, fw, fd, '#ffffff'); P.push(['hw', x, top, z, fw, FLOOR + 0.06, fd, wall]); top += FLOOR + 0.06; }
+  else { P.push(['bx', x, top, z, fw, 0.07, fd, wall]); top += 0.07; }
+  flatRoof(P, x, top, z, fw, fd, r, trim);
+  awning(P, x, B0 + GF - 0.005, z, fw, fd, face, pick(r, AWNING));
+  if (r() < 0.4) { const back = face.map(v => -v); awning(P, x, B0 + GF - 0.005, z, fw, fd, [back[1] || 0, back[0] || 0].map(v => v), pick(r, AWNING), 0.7); }
+  if (!two && r() < 0.6) { // Schildtafel (ohne Schrift) an der Front
+    const [fx, fz] = face;
+    P.push(['bx', x + fx * (fw / 2 + 0.03), top - 0.06, z + fz * (fd / 2 + 0.03), fx ? 0.02 : fw * 0.5, 0.08, fx ? fd * 0.5 : 0.02, trim]);
+  }
+  if (r() < 0.6) planters(P, x, z, fw, fd, face);
+  return top;
+}
+
+/** Wohnhaus mit Stockwerksbändern, Balkonen und Dachaufbauten */
+function apartment(P, x, z, fw, fd, r, face, maxFloors = 5) {
+  const nf = 2 + Math.floor(r() * (maxFloors - 1)), wall = pick(r, r() < 0.45 ? SOFT : WALL), trim = pick(r, TRIM);
+  let y = B0;
+  if (r() < 0.5) { P.push(['sf', x, y, z, fw, GF, fd, wall]); awning(P, x, y + GF - 0.005, z, fw, fd, face, pick(r, AWNING)); y += GF; band(P, x, y - 0.015, z, fw, fd, trim, 0.03, 0.04); }
+  const h = nf * FLOOR + 0.06;
+  P.push(['hw', x, y, z, fw, h, fd, wall]);
+  const bandCol = r() < 0.5 ? '#ffffff' : trim;
+  for (let k = 1; k < nf; k++) band(P, x, y + k * FLOOR - 0.012, z, fw, fd, bandCol, 0.022);
+  if (r() < 0.55) { // Balkone unter jedem Fenster der Vorderseite
+    const [fx, fz] = face, along = fx ? fd : fw, n = Math.max(1, Math.floor(along * 2.4 + 0.35)), cw = along / n;
+    for (let k = 0; k < nf; k++) for (let i = 0; i < n; i++) {
+      const o = -along / 2 + (i + 0.5) * cw, by = y + k * FLOOR + 0.01;
+      const cx = x + fx * (fw / 2 + 0.035) + (fx ? 0 : o), cz = z + fz * (fd / 2 + 0.035) + (fz ? 0 : o);
+      P.push(['bx', cx, by, cz, fx ? 0.07 : cw * 0.8, 0.018, fx ? cw * 0.8 : 0.07, '#f1f3f5']);
+      P.push(['bx', cx + fx * 0.033, by + 0.018, cz + fz * 0.033, fx ? 0.008 : cw * 0.8, 0.055, fx ? cw * 0.8 : 0.008, trim]);
+    }
+  }
+  flatRoof(P, x, y + h, z, fw, fd, r, trim);
+  return y + h;
+}
+
+/** Bürohochhaus: Glasfassade oder helle Lochfassade, Lobby aus Glas, Stufen mit Dachterrassen */
+function tower(P, x, z, fw, fd, H, r) {
+  const glass = r() < 0.6, frame = pick(r, FRAME), wallC = pick(r, WALL.concat(TOWER)), kind = glass ? 'gl' : 'tw', col = glass ? frame : wallC;
+  const trim = r() < 0.5 ? '#ffffff' : pick(r, TRIM), style = r();
+  P.push(['sf', x, B0, z, fw, FLOOR, fd, '#eef1f4']);
+  band(P, x, B0 + FLOOR, z, fw, fd, '#ffffff', 0.04, 0.08); // Vordach
+  const y0 = B0 + FLOOR + 0.04, body = Math.max(FLOOR * 2, Math.round((H - FLOOR) / FLOOR) * FLOOR);
+  let top = y0 + body;
+  if (style < 0.2 && Math.abs(fw - fd) < 0.3 && fw > 0.7) {
+    const d = Math.min(fw, fd);
+    P.push(['tc', x, y0, z, d, body + 0.06, d, frame], ['cy', x, top + 0.06, z, d * 1.04, 0.06, d * 1.04, trim], ['cy', x, top + 0.12, z, d * 0.5, 0.18, d * 0.5, '#e5e7eb']);
+    top += 0.3;
+  } else if (style < 0.55 && body > 1.8) {
+    // drei Stufen; auf den unteren Stufen Dachterrassen mit Pflanzen
+    const hs = [0.55, 0.28, 0.17].map(f => Math.max(FLOOR, Math.round(body * f / FLOOR) * FLOOR)), ws = [1, 0.78, 0.56];
+    let y = y0;
+    hs.forEach((h, i) => {
+      const w2 = fw * ws[i], d2 = fd * ws[i];
+      P.push([kind, x, y, z, w2, h + 0.06, d2, col]);
+      if (i < 2) {
+        flatRoof(P, x, y + h + 0.06, z, w2, d2, r, trim, false);
+        const nw = fw * ws[i + 1];
+        for (const s of [-1, 1]) P.push(['bx', x + s * (w2 + nw) / 4, y + h + 0.085, z + d2 / 2 - 0.06, 0.06, 0.06, 0.05, '#3f9b4a']);
+      } else flatRoof(P, x, y + h + 0.06, z, w2, d2, r, trim);
+      y += h + 0.06;
+    });
+    top = y;
+  } else {
+    P.push([kind, x, y0, z, fw, body + 0.06, fd, col]);
+    if (!glass) for (let k = 4; k < body / FLOOR - 1; k += 4) band(P, x, y0 + k * FLOOR - 0.015, z, fw, fd, trim, 0.03, 0.035);
+    else for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) P.push(['bx', x + sx * (fw / 2 - 0.02), y0, z + sz * (fd / 2 - 0.02), 0.06, body + 0.06, 0.06, frame]); // Eckpfeiler
+    flatRoof(P, x, top + 0.06, z, fw, fd, r, trim);
+    P.push(['bx', x, top + 0.085, z, fw * 0.38, 0.18, fd * 0.38, '#dfe3e8']); // Technikaufbau
+    top += 0.26;
+  }
+  if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.035, 0.5 + r() * 0.5, 0.035, '#9ca3af']);
+}
+
 /** Haus mit Dach; ridgeX = First entlang x */
-function house(P, x, z, fw, fd, H, wall, roof, kind, ridgeX) {
-  P.push(['hw', x, B0, z, fw, H, fd, wall]);
-  const rh = Math.min(fw, fd) * 0.55;
-  if (kind === 'hip') P.push(['hip', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
-  else if (kind === 'gab') P.push(ridgeX ? ['gab', x, B0 + H, z, fd + 0.08, rh, fw + 0.08, roof, Math.PI / 2] : ['gab', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
-  else P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#f1f5f9'], ['bx', x + fw * 0.2, B0 + H + 0.05, z, 0.1, 0.05, 0.08, '#dfe3e8']);
+function house(P, x, z, fw, fd, H, wall, roof, kind, ridgeX, r = rng(Math.floor(x * 131 + z * 977))) {
+  P.push(['bx', x, B0, z, fw + 0.04, 0.035, fd + 0.04, '#cfd3d8']); // Sockel
+  P.push(['hw', x, B0 + 0.035, z, fw, H, fd, wall]);
+  const rh = Math.min(fw, fd) * 0.5, top = B0 + 0.035 + H;
+  if (kind === 'hip') P.push(['hip', x, top, z, fw + 0.12, rh, fd + 0.12, roof]);
+  else if (kind === 'gab') P.push(ridgeX ? ['gab', x, top, z, fd + 0.12, rh, fw + 0.1, roof, Math.PI / 2] : ['gab', x, top, z, fw + 0.12, rh, fd + 0.1, roof]);
+  else { flatRoof(P, x, top + 0.04, z, fw, fd, r); return; }
+  P.push(['bx', x, top - 0.02, z, fw + 0.03, 0.025, fd + 0.03, '#ffffff']); // Traufe
+  if (r() < 0.35) P.push(['bx', x + fw * 0.22, top + rh * 0.2, z + fd * 0.12, 0.06, rh * 0.75, 0.06, '#b8a89a']); // Schornstein
 }
 
 /* ---------- Bäume ----------
@@ -273,14 +349,17 @@ export function buildCity() {
       const lots = n === 2 ? (r() < 0.5 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
       for (const [sx, sz] of lots) {
         const lw = sx ? half : I, ld = sz ? half : I;
-        midrise(parts, X + sx * half / 2, Z + sz * half / 2, lw - 0.14 - r() * 0.08, ld - 0.14 - r() * 0.08, r);
+        const face = sx && sz ? (r() < 0.5 ? [sx, 0] : [0, sz]) : sx ? [sx, 0] : [0, sz];
+        const lx = X + sx * half / 2, lz = Z + sz * half / 2, fw = lw - 0.14 - r() * 0.08, fd = ld - 0.14 - r() * 0.08;
+        r() < 0.62 ? apartment(parts, lx, lz, fw, fd, r, face, 6) : shop(parts, lx, lz, fw, fd, r, face);
       }
     } else if (d === 'havana') {
       const half = I / 2;
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const lx = X + sx * half / 2, lz = Z + sz * half / 2;
         if (r() < 0.14) { palm(palms, lx, lz, r, 0.7 + r() * 0.3); continue; }
-        rowHouse(parts, lx, lz, half - 0.1 - r() * 0.06, half - 0.1 - r() * 0.1, r);
+        const face = r() < 0.5 ? [sx, 0] : [0, sz], fw = half - 0.1 - r() * 0.06, fd = half - 0.1 - r() * 0.1;
+        r() < 0.75 ? shop(parts, lx, lz, fw, fd, r, face, HAVANA) : apartment(parts, lx, lz, fw, fd, r, face, 3);
       }
     } else if (d === 'gables') {
       // Villa mit Walmdach, Pool und großen Bäumen; Lage im Block gespiegelt
@@ -371,8 +450,9 @@ export function buildCity() {
       const W = beachAt(y, 1) - beachAt(y, 0);
       const fw = Math.min(11, 0.3 * W) / S, fd = (6.5 + r() * 2.5) / S, H = 0.7 + r() * 1.3;
       const [x, z] = w(beachAt(y, 0.45), y), col = pick(r, PASTEL);
-      parts.push(['hw', x, B0, z, fw, H, fd, col], ['bx', x, B0 + H, z, fw + 0.04, 0.06, fd + 0.04, '#ffffff']);
-      if (r() < 0.45) parts.push(['hw', x + fw * 0.12, B0 + H, z, fw * 0.6, 0.3, fd * 0.7, col], ['bx', x + fw * 0.12, B0 + H + 0.3, z, fw * 0.64, 0.05, fd * 0.74, '#ffffff']);
+      parts.push(['hw', x, B0, z, fw, H, fd, col]); flatRoof(parts, x, B0 + H, z, fw, fd, r, '#ffffff');
+      for (let k = 1; k < H / 0.3 - 0.5; k++) band(parts, x, B0 + k * 0.3 - 0.012, z, fw, fd, '#ffffff', 0.022);
+      if (r() < 0.45) { parts.push(['hw', x + fw * 0.12, B0 + H + 0.08, z, fw * 0.6, 0.36, fd * 0.7, col]); flatRoof(parts, x + fw * 0.12, B0 + H + 0.44, z, fw * 0.6, fd * 0.7, r, '#ffffff'); }
       if (r() < 0.5) for (const s of [-1, 1]) parts.push(['bx', x - fw / 2 - 0.08, B0 + 0.32, z + s * fd * 0.3, 0.12, 0.03, 0.14, pick(r, AWNING)]); // Vordächer
       parts.push(['bx', x - fw / 2 - 0.02, B0, z, 0.06, H + 0.3, 0.2, '#ffffff']); // Mittelfinne zur Straße
       parts.push(['neon', x, B0 + H - 0.1, z, fw + 0.05, 0.06, fd + 0.05, NEON[Math.abs(Math.floor(y / 12)) % 2]]);
@@ -506,4 +586,31 @@ export function majorCrossings() {
     out.push([wx, wz, v[4] / 16, h[4] / 16]);
   }
   return out;
+}
+
+/** Flache Strände: Küstenabschnitte, an denen der Sand flach ins Wasser läuft.
+ * Liefert Läufe von [x, y, nx, ny] (Kartenpunkte, Normale zeigt aufs Wasser). */
+export function beachRuns() {
+  const p = polys();
+  const pick = [
+    [p.beach, (x, y) => x > beachAt(y, 0.55) && y > -150 && y < 200],          // Atlantikseite von Miami Beach
+    [p.key, (x, y) => y > 250 || x > 336],                                       // Südseite von Key Biscayne
+    [p.main, (x, y) => y > 258 && y < 300 && x > 200],                           // Bucht südlich deiner Wohnung
+    [p.main, (x, y) => y > -50 && y < 10 && x > 240],                            // Nordufer
+  ];
+  const runs = [];
+  for (const [poly, ok] of pick) {
+    let run = [];
+    const L = poly.length;
+    for (let i = 0; i < L; i++) {
+      const [x, y] = poly[i];
+      if (!ok(x, y)) { if (run.length > 6) runs.push(run); run = []; continue; }
+      const a = poly[(i - 1 + L) % L], b = poly[(i + 1) % L];
+      let nx = b[1] - a[1], ny = -(b[0] - a[0]); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      if (inPoly(poly, x + nx * 2, y + ny * 2)) { nx = -nx; ny = -ny; }
+      run.push([x, y, nx, ny]);
+    }
+    if (run.length > 6) runs.push(run);
+  }
+  return runs;
 }

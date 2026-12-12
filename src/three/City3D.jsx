@@ -6,11 +6,11 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
-import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots } from './cityplan.js';
+import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns } from './cityplan.js';
 import { Glades } from './nature.jsx';
 
 import { Icon } from '../components/ui.jsx';
-import { tmp, tmpColor, geos, windowMaterial, Instances, surfaceMaterial } from './shared.jsx';
+import { tmp, tmpColor, geos, windowMaterial, facadeMaterial, Instances, surfaceMaterial } from './shared.jsx';
 import { Extras, Drive, ParkedBoat, Motorboat, Sailboat } from './extras.jsx';
 import { Landmarks, HomeApartment } from './landmarks.jsx';
 
@@ -35,25 +35,33 @@ function Land({ points, color, height = 0.5, y = 0, kind = 'sand' }) {
   return <mesh geometry={geo} position={[0, y, 0]} receiveShadow castShadow material={[surf(kind, color), EARTH]} />;
 }
 
-const setPart = ([, x, y, z, sx, sy, sz, col, rot = 0]) => { tmp.position.set(x, y, z); tmp.rotation.set(0, rot, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(sx, sy, sz); tmpColor.set(col); };
+const PART_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
+const setPart = ([, x, y, z, sx, sy, sz, col, rot = 0, tilt = 0]) => { tmp.position.set(x, y, z); tmp.quaternion.setFromEuler(PART_EULER.set(tilt, rot, 0, 'YXZ')); tmp.scale.set(sx, sy, sz); tmpColor.set(col); };
 
 function Buildings({ parts, night, shadow }) {
   const g = geos();
   const mats = useMemo(() => ({
-    tower: windowMaterial([5, 4.2]), house: windowMaterial([3.4, 3]),
+    tower: facadeMaterial({ dens: 3.2, win: [0.2, 0.8, 0.22, 0.8] }),
+    glass: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04 }),
+    round: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04, cyl: true }),
+    house: facadeMaterial({ dens: 2.4, win: [0.26, 0.74, 0.24, 0.76] }),
+    shop: facadeMaterial({ dens: 2.1, floor: 0.24, top: 0, win: [0.07, 0.93, 0.08, 0.88], frame: 0.035, glass: '#3b5a75' }),
     plain: new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), roof: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
     neon: new THREE.MeshBasicMaterial({ toneMapped: false }),
     awning: surfaceMaterial('stripes', { roughness: 0.8 }),
   }), []);
   useEffect(() => {
-    mats.tower.userData.uniforms.uNight.value = night; mats.house.userData.uniforms.uNight.value = night;
+    for (const k of ['tower', 'glass', 'round', 'house', 'shop']) mats[k].userData.uniforms.uNight.value = night;
     mats.neon.color.setScalar(0.85 + night * 1.8);
   }, [night, mats]);
   const by = useMemo(() => { const o = {}; for (const p of parts) (o[p[0]] ||= []).push(p); return o; }, [parts]);
   return (
     <>
       <Instances items={by.tw || []} geometry={g.box} material={mats.tower} shadow={shadow} set={setPart} />
-      <Instances items={by.tc || []} geometry={g.cyl} material={mats.tower} shadow={shadow} set={setPart} />
+      <Instances items={by.tc || []} geometry={g.cyl} material={mats.round} shadow={shadow} set={setPart} />
+      <Instances items={by.gl || []} geometry={g.box} material={mats.glass} shadow={shadow} set={setPart} />
+      <Instances items={by.sf || []} geometry={g.box} material={mats.shop} shadow={shadow} set={setPart} />
+      <Instances items={by.cy || []} geometry={g.cyl} material={mats.plain} shadow={shadow} set={setPart} />
       <Instances items={by.hw || []} geometry={g.box} material={mats.house} shadow={shadow} set={setPart} />
       <Instances items={by.bx || []} geometry={g.box} material={mats.plain} shadow={shadow} set={setPart} />
       <Instances items={by.hip || []} geometry={g.hip} material={mats.roof} shadow={shadow} set={setPart} />
@@ -184,6 +192,45 @@ function Water({ color, night, onClick }) {
   useEffect(() => { mat.color.set(color); mat.emissiveIntensity = night * 0.45; }, [mat, color, night]);
   useFrame(({ clock }) => { mat.userData.uniforms.uTime.value = clock.elapsedTime; });
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.2, 0]} receiveShadow onClick={onClick} material={mat} geometry={geo} />;
+}
+
+/** Flache Strände: Sand läuft vom Ufer schräg unter die Wasseroberfläche */
+function BeachSlopes() {
+  const geo = useMemo(() => {
+    const pos = [], col = [], idx = [];
+    const rows = [[-3.2, 0.655, '#f3e2b4'], [0.6, 0.6, '#ecd49c'], [9, 0.24, '#d9bb7c'], [17, 0.06, '#b99a63']]; // Abstand (Kartenpunkte), Höhe, Farbe
+    const c = new THREE.Color();
+    for (const run of beachRuns()) {
+      const base = pos.length / 3, n = run.length;
+      run.forEach(([x, y, nx, ny], i) => {
+        const fade = Math.min(1, i / 5, (n - 1 - i) / 5); // an den Enden sanft auslaufen
+        for (const [d, h, cc] of rows) {
+          const dd = d > 1 ? 0.6 + (d - 0.6) * (0.15 + 0.85 * fade) : d;
+          const [wx, wz] = w(x + nx * dd, y + ny * dd);
+          pos.push(wx, d > 1 ? 0.6 - (0.6 - h) * (0.3 + 0.7 * fade) : h, wz); c.set(cc); col.push(c.r, c.g, c.b);
+        }
+      });
+      const R = rows.length;
+      for (let i = 0; i < n - 1; i++) for (let k = 0; k < R - 1; k++) {
+        const a = base + i * R + k, b = a + 1, d = a + R, e = d + 1;
+        idx.push(a, d, b, b, d, e);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    // Dreiecke mit nach unten zeigender Normale umdrehen
+    const P = g.attributes.position, I = g.index.array, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let t = 0; t < I.length; t += 3) {
+      A.fromBufferAttribute(P, I[t]); B.fromBufferAttribute(P, I[t + 1]); C.fromBufferAttribute(P, I[t + 2]);
+      if (B.sub(A).cross(C.sub(A)).y < 0) { const tmpI = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = tmpI; }
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const mat = useMemo(() => surfaceMaterial('sand', { color: '#ffffff', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }), []);
+  return <mesh geometry={geo} material={mat} receiveShadow />;
 }
 
 /** Steine an den Küsten (wie bei einem Diorama) */
@@ -587,6 +634,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Glades mangroves={city.mangroves} />
       <Land points={LAND.beach} color="#f1dca6" />
       <Land points={LAND.key} color="#eedaa6" />
+      <BeachSlopes />
       <Land points={LAND.port} color="#a9a4b6" height={0.4} />
       {BRIDGES.map((b, i) => <Bridge key={i} {...b} />)}
       <Streets streets={city.streets} minor={city.minor} parks={city.parks} curbs={city.curbs} />

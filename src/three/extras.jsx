@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { PLACES } from '../logic/world.js';
 import { w } from './world3d.js';
 import { beachAt, reservedCenter, TRACK, buildCity, lampSpots } from './cityplan.js';
-import { tmp, tmpColor, geos, windowMaterial, Instances } from './shared.jsx';
+import { tmp, tmpColor, geos, windowMaterial, facadeMaterial, Instances } from './shared.jsx';
 
 const B0 = 0.6;
 
@@ -112,16 +112,23 @@ function Campus({ night }) {
 }
 function Skyline({ night }) {
   const [x, z] = reservedCenter('skyline');
-  const mat = useMemo(() => { const m = windowMaterial([5, 4.2]); m.color.set('#9cc9e0'); return m; }, []);
-  const neon = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ff3d8b', toneMapped: false }), []);
-  useEffect(() => { mat.userData.uniforms.uNight.value = night; neon.color.set('#ff3d8b').multiplyScalar(0.9 + night * 2); }, [night, mat, neon]);
+  const g = geos();
+  const mats = useMemo(() => ({
+    glass: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04 }),
+    plain: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.8 }),
+  }), []);
+  useEffect(() => { mats.glass.userData.uniforms.uNight.value = night; }, [night, mats]);
+  // Stufenturm aus Glas mit weißen Bändern und Dachterrassen
+  const tiers = useMemo(() => [[0, 0.3, 1.2, '#f4f6f8', 'sf'], [0.34, 6.0, 1.1, '#f4f6f8', 'gl'], [6.4, 3.6, 0.85, '#f4f6f8', 'gl'], [10.06, 2.1, 0.6, '#f4f6f8', 'gl']], []);
+  const glassItems = useMemo(() => tiers.filter(t => t[4] === 'gl'), [tiers]);
+  const trims = useMemo(() => [[0.3, 0.04, 1.3], [6.34, 0.1, 1.16], [10.0, 0.08, 0.9], [12.16, 0.1, 0.66], [12.26, 0.2, 0.3]], []);
+  const setT = useMemo(() => ([y, h, d, c]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set(c); }, []);
+  const setTrim = useMemo(() => ([y, h, d]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set('#ffffff'); }, []);
   return (
     <group position={[x, B0, z]}>
-      <mesh position={[0, 3, 0]} material={mat} castShadow><boxGeometry args={[1.1, 6, 1.1]} /></mesh>
-      <mesh position={[0, 8, 0]} material={mat} castShadow><boxGeometry args={[0.85, 4, 0.85]} /></mesh>
-      <mesh position={[0, 11.2, 0]} material={mat}><boxGeometry args={[0.6, 2.4, 0.6]} /></mesh>
-      <mesh position={[0, 12.36, 0]} material={neon}><boxGeometry args={[0.64, 0.08, 0.64]} /></mesh>
-      <mesh position={[0, 9.96, 0]} material={neon}><boxGeometry args={[0.89, 0.07, 0.89]} /></mesh>
+      <Instances items={glassItems} geometry={g.box} material={mats.glass} shadow set={setT} />
+      <Instances items={trims} geometry={g.box} material={mats.plain} shadow set={setTrim} />
+      <mesh position={[0, 0.15, 0]}><boxGeometry args={[1.2, 0.3, 1.2]} /><meshStandardMaterial color="#3b5a75" /></mesh>
       <mesh position={[0, 13.4, 0]}><cylinderGeometry args={[0.02, 0.05, 2, 6]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
       <mesh position={[0, 14.45, 0]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
     </group>

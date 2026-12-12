@@ -63,6 +63,63 @@ export function windowMaterial(dens) {
   return m;
 }
 
+/**
+ * Fassade für instanzierte Gebäudeteile (Einheitswürfel bzw. Achteck-Zylinder, Boden bei y = 0):
+ * Fenster werden an jeder Wand passend verteilt, ganze Stockwerke von unten, oben bleibt ein Rand frei.
+ * o.win = [x0, x1, y0, y1] Fensteröffnung in der Zelle, o.floor = Stockwerkshöhe, o.dens = Fenster je Einheit,
+ * o.skip = Erdgeschoss ohne Fenster, o.glass = Glasfarbe, o.frame = Rahmenbreite, o.cyl = Zylinder
+ */
+export function facadeMaterial(o = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true });
+  const win = o.win || [0.2, 0.8, 0.22, 0.78];
+  m.userData.uniforms = {
+    uNight: { value: 0 }, uDens: { value: o.dens ?? 2.6 }, uFloor: { value: o.floor ?? 0.3 }, uTop: { value: o.top ?? 0.06 },
+    uSkip: { value: o.skip ?? 0 }, uWin: { value: new THREE.Vector4(...win) }, uFrame: { value: o.frame ?? 0.05 },
+    uGlass: { value: new THREE.Color(o.glass || '#2f4a63') }, uFrameMix: { value: o.frameMix ?? 0.85 }, uCyl: { value: o.cyl ? 1 : 0 },
+  };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, m.userData.uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLoc;\nvarying vec3 vLN;\nvarying vec3 vScl;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLoc = position; vLN = normal;
+        #ifdef USE_INSTANCING
+          vScl = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        #else
+          vScl = vec3(1.0);
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLoc; varying vec3 vLN; varying vec3 vScl;
+        uniform float uNight, uDens, uFloor, uTop, uSkip, uFrame, uFrameMix, uCyl; uniform vec4 uWin; uniform vec3 uGlass;
+        float inBox(vec2 f, vec4 b) { return step(b.x, f.x) * step(f.x, b.y) * step(b.z, f.y) * step(f.y, b.w); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float side = 1.0 - step(0.5, abs(vLN.y));
+          float wdt, u;
+          if (uCyl > 0.5) { wdt = 3.14159 * vScl.x; u = fract(atan(vLoc.x, vLoc.z) / 6.28318 + 1.0) * wdt; }
+          else if (abs(vLN.x) > 0.5) { wdt = vScl.z; u = (vLoc.z + 0.5) * wdt; }
+          else { wdt = vScl.x; u = (vLoc.x + 0.5) * wdt; }
+          float n = uCyl > 0.5 ? 8.0 * max(1.0, floor(wdt * uDens / 8.0 + 0.5)) : max(1.0, floor(wdt * uDens + 0.35));
+          float hgt = vScl.y, v = vLoc.y * hgt;
+          float nf = floor((hgt - uTop) / uFloor + 0.02);
+          vec2 cell = vec2(u / wdt * n, v / uFloor);
+          vec2 f = fract(cell), id = floor(cell);
+          float ok = side * step(uSkip, id.y) * step(id.y, nf - 1.0);
+          float win = inBox(f, uWin) * ok;
+          float fr = max(inBox(f, uWin + vec4(-uFrame, uFrame, -uFrame * 1.3, uFrame * 0.6)) * ok - win, 0.0);
+          // Fensterbank unter dem Fenster etwas kräftiger
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97), fr * uFrameMix);
+          float shine = step(0.55, (f.y - uWin.z) / (uWin.w - uWin.z) + 0.35 * (f.x - uWin.x) / (uWin.y - uWin.x));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uGlass * (1.0 + 0.35 * shine), win);
+          float h = fract(sin(dot(vec3(id, floor(vLoc.x * 7.0 + vLoc.z * 13.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          vec3 wc = mix(vec3(1.0, 0.8, 0.5), vec3(0.65, 0.9, 1.0), step(0.85, h));
+          totalEmissiveRadiance += wc * win * step(0.4, h) * uNight * 1.3;
+        }`);
+  };
+  return m;
+}
+
 export function Instances({ items, geometry, material, shadow, set }) {
   const ref = useRef();
   useLayoutEffect(() => {
