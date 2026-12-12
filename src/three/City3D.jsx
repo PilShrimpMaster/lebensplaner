@@ -6,7 +6,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
-import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, roadGraph } from './cityplan.js';
+import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, roadGraph, docks } from './cityplan.js';
 import { Glades } from './nature.jsx';
 
 import { Icon } from '../components/ui.jsx';
@@ -484,17 +484,17 @@ function Truck({ color, night }) {
 
 function Boats() {
   const refs = useRef([]);
-  const paths = useMemo(() => [{ c: w(282, 202), r: 2.6, s: 0.12 }, { c: w(280, 60), r: 2, s: -0.09 }, { c: w(300, 215), r: 1.6, s: 0.15 }], []);
+  const paths = useMemo(() => [{ c: w(284, 200), r: 2.4, s: 0.12 }, { c: w(292, 56), r: 1.8, s: -0.09 }, { c: w(300, 214), r: 1.4, s: 0.15 }], []);
   useFrame(({ clock }) => {
     refs.current.forEach((m, i) => {
       if (!m) return; const p = paths[i]; const a = clock.elapsedTime * p.s + i * 2;
-      m.position.set(p.c[0] + Math.cos(a) * p.r, 0.12 + Math.sin(clock.elapsedTime * 2 + i) * 0.03, p.c[1] + Math.sin(a) * p.r);
+      m.position.set(p.c[0] + Math.cos(a) * p.r, HULL_Y + Math.sin(clock.elapsedTime * 2 + i) * 0.012, p.c[1] + Math.sin(a) * p.r);
       m.rotation.y = -a - (p.s > 0 ? Math.PI / 2 : -Math.PI / 2);
     });
   });
   return paths.map((_, i) => (
     <group key={i} ref={el => (refs.current[i] = el)}>
-      <group position={[0, -0.06, 0]}>{i === 1 ? <Sailboat /> : <Motorboat scale={0.75} stripe={i ? '#be123c' : '#0e7490'} />}</group>
+      <group>{i === 1 ? <Sailboat /> : <Motorboat scale={0.75} stripe={i ? '#be123c' : '#0e7490'} />}</group>
     </group>
   ));
 }
@@ -539,22 +539,6 @@ function Headquarters({ night }) {
 }
 
 /** Marina vor der Police Station mit Steg und Booten */
-function StationMarina() {
-  const [x, z] = w(257, 70);
-  const boats = [[0.5, -1.3, 0.55], [0.55, -0.6, 0.7], [0.5, 0.2, 0.5], [0.6, 0.9, 0.8], [1.3, -0.95, 0.6], [1.35, 0.55, 0.75], [1.3, 1.3, 0.5]];
-  return (
-    <group position={[x, 0.42, z]}>
-      <mesh><boxGeometry args={[0.18, 0.06, 3.4]} /><meshStandardMaterial color="#9a7b55" /></mesh>
-      {[-1.0, -0.25, 0.5, 1.25].map(pz => <mesh key={pz} position={[0.9, 0, pz]}><boxGeometry args={[1.7, 0.05, 0.12]} /><meshStandardMaterial color="#9a7b55" /></mesh>)}
-      {boats.map(([bx, bz, l], i) => (
-        <group key={i} position={[bx, -0.12, bz]}>
-          <Motorboat scale={l / 0.95} stripe={i % 3 === 0 ? '#1e3a8a' : '#0e7490'} />
-        </group>
-      ))}
-    </group>
-  );
-}
-
 function Lighthouse({ night }) {
   const beam = useRef();
   const [x, z] = w(334, 250);
@@ -614,7 +598,7 @@ function CargoShip() {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), []);
   const set = useMemo(() => ([bx, k, bz, c]) => { tmp.position.set(bx, 0.34 + k * 0.16, bz); tmp.quaternion.identity(); tmp.scale.set(0.28, 0.16, 0.19); tmpColor.set(c); }, []);
   return (
-    <group position={[x, 0.2, z]}>
+    <group position={[x, 0.3, z]}>
       <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[4, 0.3, 0.75]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
       <mesh position={[0, -0.02, 0]}><boxGeometry args={[4.02, 0.06, 0.77]} /><meshStandardMaterial color="#c2453b" /></mesh>
       <mesh position={[2.2, 0.1, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.53, 0.3, 0.53]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
@@ -627,12 +611,49 @@ function CargoShip() {
   );
 }
 
-function Marina() {
-  const [x, z] = w(257, 250);
+/** Holzstege: Rampe vom Ufer, Steg auf Pfählen, Fingerstege, Poller; Boote liegen in den Lücken dazwischen */
+const DECK_Y = 0.32, HULL_Y = 0.17; // Steg-Oberkante, Rumpfunterkante (Wasser bei 0.2)
+function Docks() {
+  const g = geos();
+  const M = useMemo(() => ({ wood: new THREE.MeshStandardMaterial({ color: '#a27b52', roughness: 0.9, flatShading: true }), pile: new THREE.MeshStandardMaterial({ color: '#6b5138', roughness: 1 }) }), []);
+  const data = useMemo(() => {
+    const boards = [], piles = [], boats = [];
+    for (const d of docks()) {
+      // Steg hinaus aufs Wasser
+      boards.push([d.x + (0.25 + d.len) / 2, DECK_Y - 0.035, d.z, d.len - 0.25, 0.035, 0.16]);
+      for (let t = 0.3; t <= d.len; t += 0.4) for (const sd of [-1, 1]) piles.push([d.x + t, d.z + sd * 0.075]);
+      for (const [t, l, side] of d.fingers) for (const sd of side ? [side] : [-1, 1]) {
+        boards.push([d.x + t, DECK_Y - 0.035, d.z + sd * (0.08 + l / 2), 0.1, 0.035, l]);
+        piles.push([d.x + t, d.z + sd * (0.08 + l)], [d.x + t, d.z + sd * (0.08 + l * 0.5)]);
+      }
+      // Boote in den Lücken zwischen den Fingerstegen, Bug zum Wasser hin quer zum Steg
+      const ts = d.fingers.map(f => f[0]);
+      for (let i = 0; i < ts.length - 1; i++) for (const sd of d.fingers[i][2] ? [d.fingers[i][2]] : [-1, 1]) {
+        const k = boats.length;
+        boats.push({ x: d.x + (ts[i] + ts[i + 1]) / 2, z: d.z + sd * 0.5, h: sd > 0 ? -Math.PI / 2 : Math.PI / 2, sail: d.id === 'home' && k % 2 === 0, scale: 0.5 + (k % 3) * 0.06, stripe: k % 2 ? '#1e3a8a' : '#0e7490' });
+      }
+      if (d.id === 'hq') boats.push({ x: d.x + d.len + 0.42, z: d.z, h: 0, scale: 0.62, stripe: '#be123c' });
+    }
+    return { boards, piles, boats };
+  }, []);
+  const setBoard = useMemo(() => ([x, y, z, sx, sy, sz]) => { tmp.position.set(x, y, z); tmp.quaternion.identity(); tmp.scale.set(sx, sy, sz); tmpColor.set('#ffffff'); }, []);
+  const setPile = useMemo(() => ([x, z]) => { tmp.position.set(x, 0.1, z); tmp.quaternion.identity(); tmp.scale.set(0.035, DECK_Y - 0.08, 0.035); tmpColor.set('#ffffff'); }, []);
   return (
-    <group position={[x, 0.42, z]}>
-      {[0, 1, 2].map(i => <mesh key={i} position={[0.6, 0, -0.8 + i * 0.8]}><boxGeometry args={[2.2, 0.06, 0.18]} /><meshStandardMaterial color="#a07850" /></mesh>)}
-    </group>
+    <>
+      <Instances items={data.boards} geometry={g.box} material={M.wood} shadow set={setBoard} />
+      <Instances items={data.piles} geometry={g.box} material={M.pile} set={setPile} />
+      {docks().map(d => (
+        // Rampe vom Ufer hinunter auf den Steg
+        <mesh key={d.id} position={[d.x - 0.12, (0.655 + DECK_Y) / 2 - 0.02, d.z]} rotation={[0, 0, -Math.atan2(0.655 - DECK_Y, 0.74)]} material={M.wood} castShadow>
+          <boxGeometry args={[0.82, 0.035, 0.18]} />
+        </mesh>
+      ))}
+      {data.boats.map((b, i) => (
+        <group key={i} position={[b.x, HULL_Y, b.z]} rotation={[0, b.h, 0]}>
+          {b.sail ? <Sailboat color={i % 3 ? '#ffffff' : '#e0f2fe'} /> : <Motorboat scale={b.scale} stripe={b.stripe} />}
+        </group>
+      ))}
+    </>
   );
 }
 
@@ -799,9 +820,8 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Containers data={containers} />
       <Cranes />
       <CargoShip />
-      <Marina />
       <Headquarters night={m.night} />
-      <StationMarina />
+      <Docks />
       <Landmarks night={m.night} />
       <HomeApartment night={m.night} />
       <Lighthouse night={m.night} />

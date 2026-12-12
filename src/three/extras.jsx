@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PLACES } from '../logic/world.js';
 import { w } from './world3d.js';
-import { beachAt, reservedCenter, TRACK, buildCity, lampSpots } from './cityplan.js';
+import { beachAt, reservedCenter, TRACK, buildCity, lampSpots, homeBerth } from './cityplan.js';
 import { tmp, tmpColor, geos, windowMaterial, facadeMaterial, Instances } from './shared.jsx';
 
 const B0 = 0.6;
@@ -158,7 +158,6 @@ export function Extras({ unlocked, night }) {
     <>
       {u('lamps') && <Lamps night={night} />}
       {u('umbrellas') && <Umbrellas />}
-      {u('marina') && <MarinaBoats />}
       {u('track') && <Track />}
       {u('heli') && <Heli />}
       {u('campus') ? <Campus night={night} /> : <Construction k="campus" />}
@@ -251,18 +250,32 @@ function SliceBoat({ lightOn }) {
 }
 
 /* ---------- Fahrmodus ---------- */
-const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [262.4, 245.7], h: 0 } };
+const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, get boat() { return { at: homeBerth(), h: 0 }; } };
 /** Dein Boot liegt am Steg vor deiner Wohnung, solange du nicht damit fährst */
 export function ParkedBoat() {
   const [x, z] = w(...START.boat.at);
-  return <group position={[x, 0.24, z]}><SliceBoat lightOn={false} /></group>;
+  return <group position={[x, 0.21, z]}><SliceBoat lightOn={false} /></group>;
 }
 export function Drive({ mode, keys, rules, onNear, night }) {
   const ref = useRef(), lean = useRef();
   const st = useRef(null), near = useRef(null);
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
+  // Kamera beim Fahren drehen: mit der Maus/dem Finger ziehen oder Q/E; Doppelklick stellt sie wieder hinter das Fahrzeug
+  const cam = useRef({ yaw: 0, pitch: 0, keys: {} });
+  useEffect(() => {
+    const el = gl.domElement; let drag = null;
+    const down = e => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; };
+    const move = e => { if (!drag || e.pointerId !== drag.id) return; cam.current.yaw -= (e.clientX - drag.x) * 0.008; cam.current.pitch = Math.max(-0.5, Math.min(0.9, cam.current.pitch + (e.clientY - drag.y) * 0.005)); drag.x = e.clientX; drag.y = e.clientY; };
+    const up = () => { drag = null; };
+    const reset = () => { cam.current.yaw = 0; cam.current.pitch = 0; };
+    const kd = e => { if (e.code === 'KeyQ' || e.code === 'KeyE') cam.current.keys[e.code] = e.type === 'keydown'; };
+    el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); el.addEventListener('dblclick', reset);
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', kd);
+    return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); el.removeEventListener('dblclick', reset); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', kd); };
+  }, [gl]);
   useEffect(() => {
     const s = START[mode]; const [x, z] = w(...s.at);
+    cam.current.yaw = 0; cam.current.pitch = 0;
     st.current = { x, z, h: s.h, v: 0, bob: 0 };
     camera.position.set(x, 3, z + 3.5);
   }, [mode, camera]);
@@ -284,15 +297,16 @@ export function Drive({ mode, keys, rules, onNear, night }) {
     else if (rules.fits(s.x, nz, s.h, L, W, boat)) { s.z = nz; s.v *= 0.9; }
     else s.v *= -0.2;
     s.gy = s.gy == null ? rules.groundY(s.x, s.z) : s.gy + (rules.groundY(s.x, s.z) - s.gy) * Math.min(1, dt * 8);
-    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : s.gy;
+    const y = boat ? 0.21 + Math.sin(clock.elapsedTime * 2.2) * 0.012 : s.gy;
     ref.current.position.set(s.x, y, s.z);
     ref.current.rotation.y = s.h;
     if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;
     // Verfolgerkamera
-    const back = boat ? 3.2 : 1.5, up = boat ? 1.8 : 0.85;
+    const C = cam.current; C.yaw += ((C.keys.KeyE ? 1 : 0) - (C.keys.KeyQ ? 1 : 0)) * dt * 1.8;
+    const back = boat ? 3.2 : 1.5, up = (boat ? 1.8 : 0.85) * (1 + C.pitch), ch = s.h + C.yaw;
     const f = 1 - Math.pow(0.004, dt);
-    camera.position.lerp(new THREE.Vector3(s.x - Math.cos(s.h) * back, y + up, s.z + Math.sin(s.h) * back), f);
-    const ahead = boat ? 1.6 : 0.9; camera.lookAt(s.x + Math.cos(s.h) * ahead, y + (boat ? 0.3 : 0.15), s.z - Math.sin(s.h) * ahead);
+    camera.position.lerp(new THREE.Vector3(s.x - Math.cos(ch) * back, y + up, s.z + Math.sin(ch) * back), f);
+    const ahead = (boat ? 1.6 : 0.9) * Math.cos(C.yaw); camera.lookAt(s.x + Math.cos(s.h) * ahead, y + (boat ? 0.3 : 0.15), s.z - Math.sin(s.h) * ahead);
     // Nähe zu einem Ort melden
     let best = null, bd = boat ? 4 : 2.6;
     for (const p of PLACES) { const [px, pz] = w(p.x, p.y); const d = Math.hypot(px - s.x, pz - s.z); if (d < bd) { bd = d; best = p.id; } }

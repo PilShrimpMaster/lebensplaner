@@ -648,11 +648,13 @@ export function makeDriveRules(city) {
   }));
   const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
   const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= PORT[0] + 2 && mx <= PORT[2] - 2 && my >= PORT[1] + 2 && my <= PORT[3]);
-  const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
+  const DR = dockRects();
+  const onDock = (x, z, m = 0) => DR.some(([a, b, hx, hz]) => Math.abs(x - a) < hx + m && Math.abs(z - b) < hz + m);
+  const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !onDock(x, z, 0.03) && ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
   // Roller: überall auf Land (auch abseits der Straßen) und auf Brücken, aber nicht durch Häuser
-  const onLand = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !blocked(x, z) && (land(mx, my) || onBridge(x, z)); };
+  const onLand = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !blocked(x, z) && (land(mx, my) || onBridge(x, z) || onDock(x, z)); };
   /** Bodenhöhe für den Roller: Everglades liegen etwas höher */
-  const groundY = (x, z) => (onBridge(x, z) ? 0.67 : inPoly(P.glades, x * S + 200, z * S + 150) ? 0.79 : 0.67);
+  const groundY = (x, z) => (onBridge(x, z) ? 0.67 : onDock(x, z) && !land(x * S + 200, z * S + 150) ? 0.36 : inPoly(P.glades, x * S + 200, z * S + 150) ? 0.79 : 0.67);
   /** Passt das Fahrzeug (Länge len, Breite wid) mit Richtung h an diese Stelle? Prüft Bug, Heck und beide Seiten. */
   const fits = (x, z, h, len, wid, boat) => {
     const c = Math.cos(h), s = -Math.sin(h), ok = boat ? onWater : onLand;
@@ -726,3 +728,35 @@ export function roadGraph(city) {
   list.forEach((e, i) => { out[e.a].push({ e: i, dir: 1 }); out[e.b].push({ e: i, dir: -1 }); });
   return { nodes, edges: list, out };
 }
+
+/** Uferlinie: größtes x (Kartenpunkte) zwischen x0 und x1 auf Höhe y, das noch auf dem Festland liegt */
+export function shoreX(y, x0, x1) {
+  const P = polys(); let last = x0;
+  for (let x = x0; x <= x1; x += 0.2) { if (inPoly(P.main, x, y)) last = x; else if (x > last + 1) break; }
+  return last;
+}
+let DOCKS;
+/**
+ * Stege (Weltkoordinaten, alle zeigen nach Osten aufs Wasser): Anleger am Ufer, Steg hinaus, Fingerstege quer.
+ * fingers: [abstand vom Ufer, länge, seite (-1 Nord, 1 Süd, 0 beide)]
+ */
+export function docks() {
+  if (DOCKS) return DOCKS;
+  const mk = (id, my, len, fingers) => { const [x, z] = w(shoreX(my, 236, 290), my); return { id, x, z, len, fingers }; };
+  DOCKS = [
+    mk('hq', 70, 2.1, [[0.55, 0.78, 0], [1.2, 0.78, 0], [1.85, 0.78, 0]]),
+    mk('home', 246, 2.5, [[1.0, 0.72, -1], [1.6, 0.72, -1], [2.2, 0.72, -1]]),
+  ];
+  return DOCKS;
+}
+/** Rechtecke der Stege [x, z, halbe Breite x, halbe Breite z] für Kollision und Roller */
+export function dockRects() {
+  const out = [];
+  for (const d of docks()) {
+    out.push([d.x + (d.len + 0.25) / 2 - 0.25, d.z, (d.len + 0.25) / 2, 0.09]);
+    for (const [t, l, side] of d.fingers) for (const sd of side ? [side] : [-1, 1]) out.push([d.x + t, d.z + sd * (l / 2 + 0.06), 0.055, l / 2]);
+  }
+  return out;
+}
+/** Liegeplatz deines Bootes: längsseits an der Südseite des Stegs vor deiner Wohnung (Kartenpunkte) */
+export function homeBerth() { const d = docks()[1]; return [(d.x + 1.35) * S + 200, (d.z + 0.3) * S + 150]; }
