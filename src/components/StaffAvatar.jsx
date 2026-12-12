@@ -8,7 +8,7 @@ const LOOKS = {
   debra:    { bg: ['#b18cff', '#4f3591'], skin: '#f2c8a8', skinD: '#d9a585', hair: '#3a2416', hairD: '#24160d', style: 'ponytail', outfit: 'jacket', cloth: '#5b5446', clothD: '#3f3a30', inner: '#9ca3af', lashes: true, beltBadge: true, smirk: true, freckles: true, eye: '#4a6b8a', brow: '#3a2416' },
   batista:  { bg: ['#4fe3a1', '#1f7a55'], skin: '#c48b62', skinD: '#a26c47', hair: '#1c1410', hairD: '#0b0806', style: 'slick', outfit: 'suit', cloth: '#8a7458', clothD: '#6b5843', tie: '#d9b36a', mustache: '#1c1410', soul: true, hat: '#3b342d', hatBand: '#1c1917', chain: true, eye: '#2e1d12', brow: '#1c1410' },
   quinn:    { bg: ['#ff4f8b', '#8c1f47'], skin: '#efc2a0', skinD: '#d29e7c', hair: '#6b4a2b', hairD: '#4a321c', style: 'messy', outfit: 'leather', cloth: '#5a3b26', clothD: '#3f281a', inner: '#9aa3ad', stubble: '#6b4a2b', eye: '#4f8a9a', brow: '#5a3d22' },
-  masuka:   { bg: ['#7ed957', '#3a7a23'], skin: '#e3b98f', skinD: '#c49a70', hair: '#121212', hairD: '#000', style: 'spiky', outfit: 'labcoat', cloth: '#f8fafc', clothD: '#cbd5e1', inner: '#f97316', glasses: true, grin: true, eye: '#2a1a10', brow: '#121212' },
+  masuka:   { bg: ['#7ed957', '#3a7a23'], skin: '#e3b98f', skinD: '#c49a70', hair: '#1f1f1f', hairD: '#000', style: 'bald', outfit: 'labcoat', cloth: '#f8fafc', clothD: '#cbd5e1', inner: '#f97316', glasses: true, grin: true, eye: '#2a1a10', brow: '#121212' },
 };
 
 export default function StaffAvatar({ id, size = 64 }) {
@@ -26,6 +26,7 @@ export default function StaffAvatar({ id, size = 64 }) {
     slick: <><path d="M31 41 Q31 22 50 21 Q69 22 69 41 Q66 28 52 27 Q38 27 31 41 Z" fill={g('hair')} /><path d="M38 26 Q50 23 62 27 M40 29 Q52 26 63 30" stroke="#ffffff" strokeOpacity="0.2" strokeWidth="1.2" fill="none" /></>,
     messy: <><path d="M30 41 Q28 26 36 21 L38 25 Q42 17 48 21 Q52 15 57 21 Q63 17 64 24 Q71 25 70 41 Q66 30 56 31 L52 27 L47 31 Q37 30 30 41 Z" fill={g('hair')} /><path d="M44 22 Q47 27 46 31 M56 22 Q55 27 58 31" stroke={L.hairD} strokeWidth="1.2" fill="none" /></>,
     spiky: <path d="M31 39 L32 27 L37 30 L39 21 L44 27 L48 18 L52 26 L57 19 L59 27 L64 22 L66 30 L69 28 L69 39 Q62 30 50 30 Q38 30 31 39 Z" fill={g('hair')} />,
+    bald: <><path d="M31.5 46 Q31 38 33.5 34 Q33 41 34.5 47 Z M68.5 46 Q69 38 66.5 34 Q67 41 65.5 47 Z" fill={L.hair} opacity="0.85" /><path d="M39 28 Q46 23.5 55 24.5" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="3" fill="none" strokeLinecap="round" /><ellipse cx="58" cy="27" rx="2" ry="1.2" fill="#ffffff" opacity="0.35" /></>,
     shaved: <><path d="M32 38 Q33 22 50 21 Q67 22 68 38 Q62 28 50 27.5 Q38 28 32 38 Z" fill={L.hair} opacity="0.35" /><path d="M38 27 Q46 23 54 24" stroke="#ffffff" strokeOpacity="0.28" strokeWidth="2.4" fill="none" strokeLinecap="round" /></>,
   }[L.style];
   const torso = 'M14 100 Q16 78 36 73 L44 71 L56 71 L64 73 Q84 78 86 100 Z';
