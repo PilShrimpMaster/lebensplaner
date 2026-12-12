@@ -44,15 +44,18 @@ export const ROADS = [
   [108, 56, 248, 56, 2.8],
   [220, 154, 220, 300, 2.8],
   [136, 154, 248, 154, 2.8],
+  [220, 224, 248, 224, 2.8],   // Zufahrt Rickenbacker
+  [220, 126, 248, 126, 2.8],   // Zufahrt Hafen
 ];
 // Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [220, 56, 248, 84];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
 export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [193, 239, 205, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125] };
-export const WHEEL = [253, 121];
+export const WHEEL = [253, 117];
+export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
-export const TRACK = [314, 250];
+export const TRACK = [318, 254];
 const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
 const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
@@ -167,7 +170,7 @@ export function buildCity() {
   };
 
   // Blöcke bebauen
-  for (let i = -6; i < 6; i++) for (let j = -14; j < 17; j++) {
+  for (let i = -6; i < 6; i++) for (let j = -15; j < 17; j++) {
     const bx = OX + i * G, by = OY + j * G;
     const x0 = bx + INSET, y0 = by + INSET, x1 = bx + G - INSET, y1 = by + G - INSET;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -268,7 +271,7 @@ export function buildCity() {
   }
 
   // Nebenstraßen: nur Rasterstücke, die an einen bebauten Block grenzen
-  for (let i = -6; i <= 6; i++) for (let j = -14; j <= 17; j++) {
+  for (let i = -6; i <= 6; i++) for (let j = -15; j <= 17; j++) {
     const x = OX + i * G, y = OY + j * G;
     for (const [x2, y2, n1, n2] of [[x + G, y, `${i},${j - 1}`, `${i},${j}`], [x, y + G, `${i - 1},${j}`, `${i},${j}`]]) {
       if (!built.has(n1) && !built.has(n2)) continue;
@@ -295,6 +298,7 @@ export function buildCity() {
   {
     const r = rng(51);
     for (let y = -100; y < 192; y += 8) seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2);
+    seg(303, 243, 318, 238, 2.2); seg(318, 238, 327, 242, 2.2); // Straße auf Key Biscayne bis kurz vor den Leuchtturm
     for (let y = -76; y < 186; y += 12) {
       const W = beachAt(y, 1) - beachAt(y, 0);
       const fw = Math.min(11, 0.3 * W) / S, fd = (6.5 + r() * 2.5) / S, H = 0.7 + r() * 1.3;
@@ -311,9 +315,10 @@ export function buildCity() {
   // Key Biscayne: Palmenwald ohne den Leuchtturm
   {
     const r = rng(81), P = polys();
-    scatter(r, 26, ...w(322, 248), 2.6, 0.45, (x, z) => {
+    scatter(r, 34, ...w(322, 248), 2.7, 0.4, (x, z) => {
       const mx = x * S + 200, my = z * S + 150;
-      if (inPoly(P.key, mx, my) && ring(mx, my, 3).every(([a, b]) => inPoly(P.key, a, b)) && !inRect(KEEP[2], mx, my) && Math.hypot(mx - TRACK[0], my - TRACK[1]) > 12) (r() < 0.75 ? palm(palms, x, z, r, 0.9 + r() * 0.4) : tree(trees, x, z, r, 0.2));
+      const nearRoad = [[303, 243, 318, 238], [318, 238, 327, 242]].some(([a, b, c, d]) => { const t = Math.max(0, Math.min(1, ((mx - a) * (c - a) + (my - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(mx - a - t * (c - a), my - b - t * (d - b)) < 4; });
+      if (!nearRoad && inPoly(P.key, mx, my) && ring(mx, my, 3).every(([a, b]) => inPoly(P.key, a, b)) && !inRect(KEEP[2], mx, my) && Math.hypot(mx - TRACK[0], my - TRACK[1]) > 9.5 && Math.hypot(mx - CLINIC[0], my - CLINIC[1]) > 6) (r() < 0.75 ? palm(palms, x, z, r, 0.9 + r() * 0.4) : tree(trees, x, z, r, 0.2));
     });
   }
 

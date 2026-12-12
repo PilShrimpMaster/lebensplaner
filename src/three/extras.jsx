@@ -60,9 +60,9 @@ function MarinaBoats() {
 function Track() {
   const [x, z] = w(...TRACK);
   return (
-    <group position={[x, 0.665, z]} scale={[1.4, 1, 1]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.7, 0.95, 40]} /><meshStandardMaterial color="#d9534f" /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}><circleGeometry args={[0.7, 40]} /><meshStandardMaterial color="#6fbf73" /></mesh>
+    <group position={[x, 0.665, z]} scale={[1.15, 1, 1]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.55, 0.75, 40]} /><meshStandardMaterial color="#d9534f" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}><circleGeometry args={[0.55, 40]} /><meshStandardMaterial color="#6fbf73" /></mesh>
     </group>
   );
 }
@@ -73,7 +73,7 @@ function Heli() {
   const rotor = useRef();
   useFrame((_, dt) => { if (rotor.current) rotor.current.rotation.y += dt * 9; });
   return (
-    <group position={[x - 0.45, 5.29, z - 0.35]}>
+    <group position={[x, 1.65, z - 1.1]}>
       <mesh position={[0, 0.005, 0]}><cylinderGeometry args={[0.5, 0.5, 0.02, 24]} /><meshStandardMaterial color="#334155" /></mesh>
       <mesh position={[-0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
       <mesh position={[0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
@@ -213,7 +213,7 @@ export function Drive({ mode, keys, rules, onNear, night }) {
     s.h += turn * dt * (boat ? 1.5 : 2.4) * Math.min(1, Math.abs(s.v) / 1 + (boat ? 0.3 : 0)) * (s.v < 0 ? -1 : 1);
     const nx = s.x + Math.cos(s.h) * s.v * dt, nz = s.z - Math.sin(s.h) * s.v * dt;
     if (boat ? rules.onWater(nx, nz) : rules.onRoad(nx, nz)) { s.x = nx; s.z = nz; } else s.v *= -0.25;
-    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : rules.onBridge(s.x, s.z) ? 0.57 : 0.67;
+    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : 0.67;
     ref.current.position.set(s.x, y, s.z);
     ref.current.rotation.y = s.h;
     if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;

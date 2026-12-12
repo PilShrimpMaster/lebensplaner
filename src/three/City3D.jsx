@@ -133,9 +133,10 @@ function Bridge({ from, to }) {
   const [x1, z1] = w(...from), [x2, z2] = w(...to);
   const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(z2 - z1, x2 - x1);
   return (
-    <group position={[(x1 + x2) / 2, 0.45, (z1 + z2) / 2]} rotation={[0, -ang, 0]}>
+    <group position={[(x1 + x2) / 2, 0.6, (z1 + z2) / 2]} rotation={[0, -ang, 0]}>
       <mesh castShadow receiveShadow><boxGeometry args={[len, 0.12, 0.6]} /><meshStandardMaterial color="#d9d4e6" /></mesh>
-      {Array.from({ length: Math.floor(len / 1.6) }, (_, i) => <mesh key={i} position={[-len / 2 + 0.8 + i * 1.6, -0.35, 0]}><boxGeometry args={[0.12, 0.6, 0.12]} /><meshStandardMaterial color="#b8b2c8" /></mesh>)}
+      <mesh position={[0, 0.062, 0]}><boxGeometry args={[len, 0.005, 0.03]} /><meshBasicMaterial color="#ffd166" /></mesh>
+      {Array.from({ length: Math.floor(len / 1.6) }, (_, i) => <mesh key={i} position={[-len / 2 + 0.8 + i * 1.6, -0.4, 0]}><boxGeometry args={[0.12, 0.7, 0.12]} /><meshStandardMaterial color="#b8b2c8" /></mesh>)}
     </group>
   );
 }
@@ -146,8 +147,8 @@ function Traffic({ night }) {
   // Fahrwege: Brücken und Hauptstraßen, je zwei Spuren in Gegenrichtung
   const list = useMemo(() => {
     const paths = [
-      { a: w(...BRIDGES[0].from), b: w(...BRIDGES[0].to), y: 0.6, n: 6, lane: 0.13 },
-      { a: w(...BRIDGES[1].from), b: w(...BRIDGES[1].to), y: 0.6, n: 3, lane: 0.13 },
+      { a: w(...BRIDGES[0].from), b: w(...BRIDGES[0].to), y: 0.72, n: 6, lane: 0.13 },
+      { a: w(...BRIDGES[1].from), b: w(...BRIDGES[1].to), y: 0.72, n: 3, lane: 0.13 },
       ...ROADS.map(([x1, y1, x2, y2, wd]) => ({ a: w(x1, y1), b: w(x2, y2), y: 0.7, n: wd > 3 ? 6 : 3, lane: wd / 8 / 4 })),
     ];
     const out = [];
@@ -215,13 +216,13 @@ function Headquarters({ alarm, night }) {
       {[-1.1, -0.35, 0.35, 1.1].map(pz => <mesh key={pz} position={[0.81, 0.5, pz]}><boxGeometry args={[0.04, 1.0, 0.06]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
       <mesh position={[0.82, 0.93, 0]} material={mats.sign}><boxGeometry args={[0.02, 0.07, 2.4]} /></mesh>
       {/* Turm */}
-      <mesh position={[-0.05, 1.0 + 3, 0]} castShadow material={mats.tower}><boxGeometry args={[1.0, 6, 1.35]} /></mesh>
-      <mesh position={[0.46, 4.0, 0]}><boxGeometry args={[0.1, 6, 0.3]} /><meshStandardMaterial color="#ffffff" /></mesh>
-      <mesh position={[-0.05, 7.12, 0]}><boxGeometry args={[1.04, 0.08, 1.39]} /><meshStandardMaterial color="#ffffff" /></mesh>
-      <mesh position={[-0.15, 7.32, 0]}><boxGeometry args={[0.5, 0.32, 0.45]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
-      <mesh position={[0.2, 7.6, 0.3]}><boxGeometry args={[0.03, 0.6, 0.03]} /><meshStandardMaterial color="#9ca3af" /></mesh>
+      <mesh position={[-0.05, 1.0 + 2.3, 0.1]} castShadow material={mats.tower}><boxGeometry args={[0.85, 4.6, 1.1]} /></mesh>
+      <mesh position={[0.39, 3.3, 0.1]}><boxGeometry args={[0.08, 4.6, 0.26]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[-0.05, 5.64, 0.1]}><boxGeometry args={[0.89, 0.08, 1.14]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[-0.12, 5.84, 0.1]}><boxGeometry args={[0.42, 0.3, 0.4]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
+      <mesh position={[0.18, 6.1, 0.35]}><boxGeometry args={[0.03, 0.5, 0.03]} /><meshStandardMaterial color="#9ca3af" /></mesh>
       {/* Lichtmasten auf dem Sockel */}
-      {[[0.6, 0.85], [0.6, 1.45], [-0.6, 1.45], [0.6, -0.85]].map(([px, pz], i) => (
+      {[[0.62, 0.95], [0.62, 1.45], [-0.62, 1.45], [-0.62, 0.95]].map(([px, pz], i) => (
         <group key={i} position={[px, 1.04, pz]}>
           <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.025, 0.6, 0.025]} /><meshStandardMaterial color="#9ca3af" /></mesh>
           <mesh position={[0, 0.62, 0]} material={mats.lamp}><boxGeometry args={[0.12, 0.05, 0.06]} /></mesh>
@@ -332,7 +333,7 @@ function Storm({ pos, level }) {
   );
 }
 
-export const labelHeight = (place, active) => (active ? (place.id === 'hq' ? 8.6 : 3.2) + 1.5 : place.id === 'hq' ? 8.1 : 2.2);
+export const labelHeight = (place, active) => (active ? (place.id === 'hq' ? 7.0 : 3.2) + 1.5 : place.id === 'hq' ? 6.6 : 2.2);
 
 /** Projiziert die Ortsnamen jedes Bild auf den Bildschirm (ein gemeinsames DOM-Overlay statt vieler Portale) */
 function LabelProjector({ labels, stats }) {
@@ -357,7 +358,7 @@ function Marker({ place, stat, selected, onSelect }) {
   const [x, z] = w(place.x, place.y);
   const color = place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066';
   const active = stat.due > 0;
-  const top = place.id === 'hq' ? 8.6 : 3.2;
+  const top = place.id === 'hq' ? 7.0 : 3.2;
   useFrame(({ clock }) => {
     if (!ref.current) return;
     ref.current.position.y = top + Math.sin(clock.elapsedTime * 2 + x) * 0.18;
@@ -385,12 +386,18 @@ function CameraRig({ focus, controls, drive }) {
   const k = Math.min(1.55, Math.max(1, 1.2 / (size.width / size.height)));
   useEffect(() => {
     if (drive) { goal.current = null; return; }
+    // Nur zum Prüfen: ?blick=kartenX,kartenY,abstand,höhe,winkel setzt die Kamera fest
+    const b = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blick');
+    if (b && first.current && controls.current) {
+      const [mx, my, d, h, a] = b.split(',').map(Number), [x, z] = w(mx, my), r = (a * Math.PI) / 180;
+      first.current = false; camera.position.set(x + Math.sin(r) * d, h, z + Math.cos(r) * d); controls.current.target.set(x, 0.6, z); controls.current.update(); goal.current = null; return;
+    }
     if (!focus) goal.current = { t: new THREE.Vector3(1 + (k - 1) * 9, 0, 2), p: new THREE.Vector3(1 + (k - 1) * 9, 30 * k, 26 * k) };
     else {
       const [x, z] = w(focus.x, focus.y);
       // Die Police Station wie auf dem Foto vom Wasser aus zeigen
       goal.current = focus.id === 'hq'
-        ? { t: new THREE.Vector3(x, 3.2, z), p: new THREE.Vector3(x + 10 * k, 5 * k, z + 5 * k) }
+        ? { t: new THREE.Vector3(x, 2.6, z), p: new THREE.Vector3(x + 8.5 * k, 4.4 * k, z + 4.5 * k) }
         : { t: new THREE.Vector3(x, 0.5, z), p: new THREE.Vector3(x + 3, 12 * k, z + 11 * k) };
     }
     if (first.current && controls.current) { first.current = false; camera.position.copy(goal.current.p); controls.current.target.copy(goal.current.t); controls.current.update(); goal.current = null; }

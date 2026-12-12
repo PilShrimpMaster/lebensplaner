@@ -8,7 +8,7 @@ export const w = (x, y) => [(x - 200) / S, (y - 150) / S]; // -> [x, z]
 
 // Küstenlinien als Punktfolgen (werden zu weichen Kurven)
 export const LAND = {
-  mainland: [[-50, -70], [40, -98], [262, -100], [258, -60], [256, 20], [250, 60], [262, 100], [252, 150], [244, 195], [256, 240], [246, 280], [238, 326], [170, 336], [60, 336], [-30, 318], [-56, 120]],
+  mainland: [[-50, -70], [40, -94], [262, -95], [258, -60], [256, 20], [250, 60], [262, 100], [252, 150], [244, 195], [256, 240], [246, 280], [238, 326], [170, 336], [60, 336], [-30, 318], [-56, 120]],
   beach: [[330, -160], [334, -60], [338, 20], [346, 80], [352, 130], [346, 196], [356, 204], [366, 150], [366, 90], [358, 30], [354, -60], [350, -160]],
   key: [[300, 244], [306, 234], [322, 230], [338, 238], [342, 252], [332, 264], [312, 266], [302, 258]],
   port: [[268, 118], [306, 118], [306, 134], [268, 134]],
@@ -16,9 +16,9 @@ export const LAND = {
 export const GLADES = [[-44, -60], [40, -84], [80, -70], [96, -20], [94, 60], [96, 150], [84, 210], [92, 270], [80, 326], [-24, 310], [-48, 120]];
 
 export const BRIDGES = [
-  { from: [244, 82], to: [348, 76] },   // Causeway nach Miami Beach
-  { from: [250, 224], to: [306, 244] }, // Rickenbacker nach Key Biscayne
-  { from: [252, 126], to: [268, 126] }, // Hafenbrücke
+  { from: [248, 112], to: [350, 106] }, // Causeway: Calle Ocho bis zur Uferstraße von Miami Beach
+  { from: [248, 224], to: [304, 243] }, // Rickenbacker nach Key Biscayne
+  { from: [248, 126], to: [269, 126] }, // Hafenbrücke
 ];
 
 /** Deterministischer Zufall, damit die Stadt bei jedem Start gleich aussieht */
@@ -29,7 +29,11 @@ export function rng(seed) {
 
 export function buildContainers() {
   const r = rng(61), out = [], cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#8338ec'];
-  for (let i = 0; i < 26; i++) { const [x, z] = w(272 + (i % 9) * 3.6, 121 + Math.floor(i / 9) * 4.2); out.push([x, z, Math.floor(r() * 3), cols[Math.floor(r() * cols.length)]]); }
+  // Raster ohne Überlappung: 3 Reihen x 3 Spalten, je Stapel 1 bis 3 Container übereinander
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+    const [x, z] = w(274.5 + col * 10.6, 122.5 + row * 4.9), n = 1 + Math.floor(r() * 3);
+    for (let k = 0; k < n; k++) out.push([x, z, k, cols[Math.floor(r() * cols.length)]]);
+  }
   return out;
 }
 

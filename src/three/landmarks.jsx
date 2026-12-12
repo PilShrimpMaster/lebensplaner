@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { w } from './world3d.js';
-import { reservedCenter, WHEEL, beachAt } from './cityplan.js';
+import { reservedCenter, WHEEL, CLINIC, beachAt } from './cityplan.js';
 import { windowMaterial } from './shared.jsx';
 
 const B0 = 0.6;
@@ -102,9 +102,25 @@ function LifeguardTowers() {
   ));
 }
 
+/* ---------- Klinik auf Key Biscayne ---------- */
+function Clinic({ night }) {
+  const [x, z] = w(...CLINIC);
+  const mat = useNightMat(() => { const m = windowMaterial([3.4, 3]); m.color.set('#f8fafc'); return m; }, night);
+  return (
+    <group position={[x, B0, z]}>
+      <Box p={[0, 0.25, 0]} s={[0.6, 0.5, 0.5]} m={mat} castShadow />
+      <Box p={[0, 0.51, 0]} s={[0.64, 0.03, 0.54]} c="#35e0ff" />
+      <Box p={[0, 0.535, 0]} s={[0.3, 0.02, 0.08]} c="#e63946" />
+      <Box p={[0, 0.535, 0]} s={[0.08, 0.02, 0.3]} c="#e63946" />
+      <Box p={[0.31, 0.12, 0]} s={[0.02, 0.22, 0.2]} c="#1e3a8a" />
+    </group>
+  );
+}
+
 export function Landmarks({ night }) {
   return (
     <>
+      <Clinic night={night} />
       <FreedomTower night={night} />
       <FerrisWheel night={night} />
       <DominoPark />
