@@ -294,7 +294,7 @@ button.area-card:hover { border-color: var(--c); }
 .drive-ui { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .drive-ui > * { pointer-events: auto; }
 .drive-exit { position: absolute; top: 10px; left: 10px; }
-.drive-near { position: absolute; top: 10px; right: 10px; max-width: 60%; }
+.drive-near { position: absolute; top: 10px; right: 58px; max-width: 55%; }
 .pads { position: absolute; bottom: 12px; display: flex; gap: 10px; }
 .pads.left { left: 12px; } .pads.right { right: 12px; }
 .pad { width: 58px; height: 58px; border-radius: 50%; border: 2px solid #ffffff55; background: #0b0d1aa6; color: #fff; font-size: 1.3rem; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(4px); }
@@ -311,3 +311,13 @@ button.area-card:hover { border-color: var(--c); }
 .staff-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: var(--card, #151a33); border: 1px solid #ffffff14; }
 .staff-card b { display: block; }
 .staff-avatar { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff22; }
+
+/* Karte im Vollbild */
+.city-wrap { position: relative; }
+.city-full-btn { position: absolute; top: 24px; right: 10px; z-index: 6; background: #0b0d1acc; border: 1px solid var(--line); backdrop-filter: blur(6px); }
+.city-wrap.full { position: fixed; inset: 0; z-index: 300; background: #0b0d1a; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.city-wrap.full .city3d, .city-wrap.full .map { flex: 1; height: auto; min-height: 0; margin: 0; border-radius: 0; border: 0; }
+.city-wrap.full .city-full-btn { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+.city-wrap.full .drive-bar { position: absolute; left: 12px; top: calc(12px + env(safe-area-inset-top)); margin: 0; z-index: 6; }
+.city-wrap.full .place-panel { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: 45%; overflow: auto; z-index: 7; max-width: 520px; }
+.city-wrap.full .drive-ui .drive-exit { display: none; }

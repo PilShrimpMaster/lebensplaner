@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, lazy, Suspense } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { Icon, Bar } from '../components/ui.jsx';
 import CaseCard from '../components/CaseCard.jsx';
 import { PLACES, AREAS } from '../logic/world.js';
@@ -11,6 +11,21 @@ import { UNLOCKS } from '../logic/unlocks.js';
 const City3D = lazy(() => import('../three/City3D.jsx'));
 
 /** Welche offenen Fälle gehören zu einem Ort? */
+function PlacePanel({ place, placeCases, onClose, onOpen, openArea }) {
+  return (
+    <section className="place-panel" style={{ '--c': place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066' }}>
+      <div className="sec-head">
+        <h2>{place.name} <span className="muted small">· {place.sub}</span></h2>
+        <button className="icon-btn" onClick={onClose} aria-label="Ort schließen"><Icon name="X" /></button>
+      </div>
+      {placeCases.length === 0
+        ? <div className="empty"><p>Hier ist gerade alles ruhig.</p></div>
+        : <div className="list">{placeCases.map(c => <CaseCard key={c.id} c={c} onOpen={onOpen} compact />)}</div>}
+      {place.area && (place.id === 'hq' ? ['arbeit', 'schule'] : [place.area]).map(k => <button key={k} className="btn ghost sm" onClick={() => openArea(k)}>Alle Akten: {AREAS[k].label}</button>)}
+    </section>
+  );
+}
+
 export function casesForPlace(p, cases) {
   const open = cases.filter(c => c.status === 'open');
   if (p.id === 'glades') return open.filter(c => c.file === 'privat' && (c.type === 'ziel' || c.type === 'gross'));
@@ -63,6 +78,27 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
   const sum = useMemo(() => summarize(log), [log]);
   const unlocked = useMemo(() => new Set(UNLOCKS.map(u => u.id)), []); // alles von Anfang an frei
   const [drive, setDrive] = useState(null);
+  // Vollbild: echtes Vollbild, wo der Browser es kann, sonst füllt die Karte das ganze Fenster
+  const wrapRef = useRef(null);
+  const [full, setFull] = useState(false);
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const leaveFull = useCallback(() => {
+    setFull(false);
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+  }, []);
+  const toggleFull = () => {
+    if (full) return leaveFull();
+    setFull(true);
+    const el = wrapRef.current, req = el && (el.requestFullscreen || el.webkitRequestFullscreen);
+    if (req) try { req.call(el)?.catch?.(() => {}); } catch { /* nur Fenster-Vollbild */ }
+  };
+  useEffect(() => {
+    const onChange = () => { if (!fsEl()) setFull(false); };
+    const onKey = e => { if (e.key === 'Escape' && !fsEl()) setFull(false); };
+    document.addEventListener('fullscreenchange', onChange); document.addEventListener('webkitfullscreenchange', onChange); window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('webkitfullscreenchange', onChange); window.removeEventListener('keydown', onKey); };
+  }, []);
+  const openCase = c => { if (full) leaveFull(); onOpen(c); };
   const exitDrive = useCallback(() => setDrive(null), []);
 
   const { stats, storms, alarm, glow } = useMemo(() => {
@@ -94,6 +130,8 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
         </div>}
       </div>
 
+      <div ref={wrapRef} className={'city-wrap' + (full ? ' full' : '')}>
+      <button className="icon-btn city-full-btn" onClick={toggleFull} aria-label={full ? 'Vollbild beenden' : 'Karte im Vollbild'} title={full ? 'Vollbild beenden' : 'Vollbild'}><Icon name={full ? 'Minimize2' : 'Maximize2'} /></button>
       {use3d ? (
         <Suspense fallback={<div className="city3d loading-city">Die Stadt wird aufgebaut …</div>}>
           <City3D stats={stats} selected={selected} onSelect={setSelected} storms={storms} alarm={alarm} glow={glow} quality={mode === 'low' ? 'low' : 'auto'} unlocked={unlocked} drive={drive} onExitDrive={exitDrive} />
@@ -110,23 +148,15 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
         </div>
       )}
 
+      {full && place && <PlacePanel place={place} placeCases={placeCases} onClose={() => setSelected(null)} onOpen={openCase} openArea={k => { leaveFull(); openArea(k); }} />}
+      </div>
+
       <p className="muted small">
         {drive ? 'Fahren mit den Pfeiltasten oder W A S D, auf dem Handy mit den Knöpfen. Fahr zu einem Ort, um seine Akten zu sehen.' : use3d ? 'Ziehen dreht die Stadt, zwei Finger zoomen. Tipp auf einen Ort zeigt seine Fälle.' : webgl ? 'Sparsame Kartenansicht.' : 'Dein Gerät unterstützt kein 3D, deshalb siehst du die Karte.'}
         {stormNames.length > 0 && <> Über {stormNames.join(', ')} ziehen Wolken auf: Dort liegt etwas zu lange.</>}
       </p>
 
-      {place && (
-        <section className="place-panel" style={{ '--c': place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066' }}>
-          <div className="sec-head">
-            <h2>{place.name} <span className="muted small">· {place.sub}</span></h2>
-            <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Ort schließen"><Icon name="X" /></button>
-          </div>
-          {placeCases.length === 0
-            ? <div className="empty"><p>Hier ist gerade alles ruhig.</p></div>
-            : <div className="list">{placeCases.map(c => <CaseCard key={c.id} c={c} onOpen={onOpen} compact />)}</div>}
-          {place.area && (place.id === 'hq' ? ['arbeit', 'schule'] : [place.area]).map(k => <button key={k} className="btn ghost sm" onClick={() => openArea(k)}>Alle Akten: {AREAS[k].label}</button>)}
-        </section>
-      )}
+      {!full && place && <PlacePanel place={place} placeCases={placeCases} onClose={() => setSelected(null)} onOpen={onOpen} openArea={openArea} />}
 
       <section>
         <div className="sec-head"><h2>Ortsränge</h2></div>
