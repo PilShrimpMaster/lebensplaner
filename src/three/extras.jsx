@@ -39,9 +39,8 @@ function MarinaBoats() {
   return (
     <group position={[x, 0.42, z]}>
       {boats.map(([bx, bz], i) => (
-        <group key={i} position={[bx, 0.06, bz + 0.2]}>
-          <mesh><boxGeometry args={[0.5, 0.1, 0.2]} /><meshStandardMaterial color={i % 3 ? '#ffffff' : '#35e0ff'} /></mesh>
-          {i % 2 === 0 && <mesh position={[0, 0.35, 0]}><boxGeometry args={[0.02, 0.6, 0.02]} /><meshStandardMaterial color="#e5e7eb" /></mesh>}
+        <group key={i} position={[bx, -0.12, bz + 0.2]}>
+          {i % 2 === 0 ? <Sailboat color={i % 3 ? '#ffffff' : '#e0f2fe'} /> : <Motorboat color="#ffffff" stripe={i % 3 ? '#1e3a8a' : '#0891b2'} scale={0.55} />}
         </group>
       ))}
     </group>
@@ -162,6 +161,39 @@ export function Extras({ unlocked, night }) {
   );
 }
 
+/* ---------- Einfache, aber erkennbare Boote ---------- */
+export function Motorboat({ color = '#ffffff', stripe = '#1e3a8a', scale = 0.7 }) {
+  const p = useMemo(() => ({ hull: hullGeo(1, 0.13), stripe: hullGeo(1.006, 0.012) }), []);
+  return (
+    <group scale={scale}>
+      <mesh geometry={p.hull} castShadow><meshStandardMaterial color={color} /></mesh>
+      <mesh geometry={p.stripe} position={[0, 0.03, 0]}><meshStandardMaterial color={stripe} /></mesh>
+      <mesh position={[-0.05, 0.19, 0]}><boxGeometry args={[0.36, 0.1, 0.24]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+      <mesh position={[0.15, 0.2, 0]} rotation={[0, 0, 0.6]}><boxGeometry args={[0.005, 0.12, 0.22]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[-0.05, 0.2, 0.121]}><boxGeometry args={[0.26, 0.04, 0.003]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[-0.05, 0.2, -0.121]}><boxGeometry args={[0.26, 0.04, 0.003]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[-0.49, 0.11, 0]}><boxGeometry args={[0.06, 0.1, 0.06]} /><meshStandardMaterial color="#334155" /></mesh>
+    </group>
+  );
+}
+export function Sailboat({ color = '#ffffff' }) {
+  const p = useMemo(() => {
+    const hull = hullGeo(0.6, 0.08);
+    const sail = new THREE.BufferGeometry(); sail.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -0.24, 0, 0, 0, 0.6, 0], 3)); sail.computeVertexNormals();
+    const jib = new THREE.BufferGeometry(); jib.setAttribute('position', new THREE.Float32BufferAttribute([0.02, 0, 0, 0.26, 0, 0, 0.02, 0.5, 0], 3)); jib.computeVertexNormals();
+    return { hull, sail, jib };
+  }, []);
+  return (
+    <group>
+      <mesh geometry={p.hull} castShadow><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[-0.06, 0.12, 0]}><boxGeometry args={[0.14, 0.06, 0.1]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
+      <mesh position={[0.02, 0.4, 0]}><boxGeometry args={[0.012, 0.66, 0.012]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
+      <mesh geometry={p.sail} position={[0.02, 0.12, 0]}><meshStandardMaterial color="#fafafa" side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={p.jib} position={[0.02, 0.12, 0]}><meshStandardMaterial color="#f1f5f9" side={THREE.DoubleSide} /></mesh>
+    </group>
+  );
+}
+
 /* ---------- Dein Boot (nach Foto): weißes Mittelkonsolen-Boot mit schwarzem T-Top ---------- */
 function hullGeo(scale, depth) {
   const sh = new THREE.Shape();
@@ -212,7 +244,7 @@ function SliceBoat({ lightOn }) {
 }
 
 /* ---------- Fahrmodus ---------- */
-const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [262.4, 244.8], h: 0 } };
+const START = { scooter: { at: [234, 100], h: Math.PI / 2 }, boat: { at: [262.4, 245.7], h: 0 } };
 /** Dein Boot liegt am Steg vor deiner Wohnung, solange du nicht damit fährst */
 export function ParkedBoat() {
   const [x, z] = w(...START.boat.at);
@@ -244,7 +276,8 @@ export function Drive({ mode, keys, rules, onNear, night }) {
     else if (rules.fits(nx, s.z, s.h, L, W, boat)) { s.x = nx; s.v *= 0.9; }
     else if (rules.fits(s.x, nz, s.h, L, W, boat)) { s.z = nz; s.v *= 0.9; }
     else s.v *= -0.2;
-    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : 0.67;
+    s.gy = s.gy == null ? rules.groundY(s.x, s.z) : s.gy + (rules.groundY(s.x, s.z) - s.gy) * Math.min(1, dt * 8);
+    const y = boat ? 0.24 + Math.sin(clock.elapsedTime * 2.2) * 0.03 : s.gy;
     ref.current.position.set(s.x, y, s.z);
     ref.current.rotation.y = s.h;
     if (lean.current) lean.current.rotation.x = boat ? Math.sin(clock.elapsedTime * 1.7) * 0.04 : -turn * Math.min(1, s.v / 2) * 0.25;

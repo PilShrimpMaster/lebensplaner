@@ -49,7 +49,7 @@ export const CHANNELS = [
   [[-4, 224], [-20, 250], [-34, 280], [-40, 300]],
 ];
 export const TRAILS = [
-  { pts: [[104, 112], [80, 112], [50, 112], [20, 112], [-20, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
+  { pts: [[97, 112], [80, 112], [50, 112], [20, 112], [-20, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
   { pts: [[50, 112], [52, 128], [48, 142]], kind: 'dirt' },                            // Weg zur Hütte
   { pts: [[44, 156], [40, 162], [34, 166]], kind: 'board' },                           // Steg zum kleinen See
   { pts: [[80, 112], [76, 90], [60, 70], [38, 60]], kind: 'dirt' },

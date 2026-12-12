@@ -40,7 +40,7 @@ function shapeGeo(poly, y, grow = 1) {
   const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); return g;
 }
 
-export function Glades() {
+export function Glades({ mangroves = [] }) {
   const g = geos();
   const data = useMemo(() => {
     const glades = gladesPoly(), lakes = lakePolys();
@@ -95,6 +95,8 @@ export function Glades() {
       <Instances items={data.cypress} geometry={g.stem} material={mats.trunk} set={setTrunk} />
       <Instances items={data.cypress} geometry={cone} material={mats.cyp} set={setCyp} />
       <Instances items={data.pads} geometry={disc} material={mats.pad} set={setPad} />
+      <Mangroves data={mangroves} />
+      <Crocodiles />
       <Airboat />
     </group>
   );
@@ -118,5 +120,60 @@ function Airboat() {
         <mesh ref={fan}><boxGeometry args={[0.01, 0.14, 0.02]} /><meshStandardMaterial color="#111827" /></mesh>
       </group>
     </group>
+  );
+}
+
+/** Mangroven: breite, flache Krone auf Stelzwurzeln */
+function Mangroves({ data }) {
+  const g = geos();
+  const roots = useMemo(() => data.flatMap(([x, z, s, , rot]) => [0, 1, 2, 3, 4].map(k => [x, z, s, rot + k * 1.26])), [data]);
+  const mats = useMemo(() => ({ crown: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), root: new THREE.MeshStandardMaterial({ color: '#5b4632' }) }), []);
+  const setCrown = useMemo(() => ([x, z, s, col, rot], i) => { tmp.position.set(x, GY + 0.08 + s * 0.42, z); tmp.rotation.set(0.2 * Math.sin(i), rot + i, 0.15 * Math.cos(i)); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s * 1.3, s * 0.62, s * 1.1); tmpColor.set(col); }, []);
+  const setRoot = useMemo(() => ([x, z, s, a]) => { tmp.position.set(x + Math.cos(a) * s * 0.55, GY - 0.01, z + Math.sin(a) * s * 0.55); tmp.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(0.45, 0.1 + s * 0.42, 0.45); tmpColor.set('#ffffff'); }, []);
+  return <><Instances items={roots} geometry={g.stem} material={mats.root} set={setRoot} /><Instances items={data} geometry={g.crown} material={mats.crown} set={setCrown} /></>;
+}
+
+/** Kleine Krokodile: einige sonnen sich am Ufer, zwei schwimmen langsam */
+function Croc({ swim }) {
+  const c = '#4a5a2c', d = '#3a4722', belly = '#8a8f5a';
+  return (
+    <group position={[0, swim ? -0.02 : 0.02, 0]}>
+      <mesh position={[0, 0.02, 0]} castShadow><boxGeometry args={[0.18, 0.04, 0.07]} /><meshStandardMaterial color={c} flatShading /></mesh>
+      <mesh position={[0, 0.042, 0]}><boxGeometry args={[0.16, 0.012, 0.04]} /><meshStandardMaterial color={d} /></mesh>
+      <mesh position={[0.12, 0.018, 0]}><boxGeometry args={[0.07, 0.03, 0.05]} /><meshStandardMaterial color={c} /></mesh>
+      <mesh position={[0.18, 0.012, 0]}><boxGeometry args={[0.07, 0.018, 0.034]} /><meshStandardMaterial color={c} /></mesh>
+      {[0.012, -0.012].map(z => <mesh key={z} position={[0.13, 0.04, z]}><sphereGeometry args={[0.008, 6, 4]} /><meshStandardMaterial color="#d9c24a" /></mesh>)}
+      <mesh position={[-0.15, 0.015, 0]} rotation={[0, 0, 0]}><boxGeometry args={[0.14, 0.024, 0.036]} /><meshStandardMaterial color={c} /></mesh>
+      <mesh position={[-0.25, 0.01, 0]}><boxGeometry args={[0.08, 0.016, 0.018]} /><meshStandardMaterial color={d} /></mesh>
+      {!swim && [[0.06, 0.045], [0.06, -0.045], [-0.06, 0.045], [-0.06, -0.045]].map(([x, z]) => <mesh key={x + '' + z} position={[x, 0.006, z]}><boxGeometry args={[0.025, 0.012, 0.03]} /><meshStandardMaterial color={belly} /></mesh>)}
+    </group>
+  );
+}
+function Crocodiles() {
+  const swimmers = useRef([]);
+  const spots = useMemo(() => {
+    const out = [];
+    lakePolys().forEach((l, n) => {
+      const cx = l.reduce((s, p) => s + p[0], 0) / l.length, cy = l.reduce((s, p) => s + p[1], 0) / l.length;
+      [0.15, 0.55].forEach((f, k) => {
+        const [px, py] = l[Math.floor(f * l.length + n * 3) % l.length];
+        const ox = px + (px - cx) * 0.12, oy = py + (py - cy) * 0.12; // knapp außerhalb am Ufer
+        const [x, z] = w(ox, oy); out.push({ x, z, rot: Math.atan2(cy - oy, cx - ox) * -1 + (k ? 0.4 : -0.3) });
+      });
+    });
+    return out;
+  }, []);
+  const lakes = useMemo(() => { const l = lakePolys(); return [l[0], l[2]].map(p => { const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cy = p.reduce((s, q) => s + q[1], 0) / p.length; return w(cx, cy); }); }, []);
+  useFrame(({ clock }) => {
+    swimmers.current.forEach((m, i) => {
+      if (!m) return; const t = clock.elapsedTime * 0.12 + i * 2; const [cx, cz] = lakes[i];
+      m.position.set(cx + Math.cos(t) * 0.55, GY, cz + Math.sin(t) * 0.35); m.rotation.y = -t - Math.PI / 2;
+    });
+  });
+  return (
+    <>
+      {spots.map((s, i) => <group key={i} position={[s.x, GY, s.z]} rotation={[0, s.rot, 0]} scale={1.8}><Croc /></group>)}
+      {lakes.map((_, i) => <group key={'s' + i} ref={el => (swimmers.current[i] = el)} scale={1.8}><Croc swim /></group>)}
+    </>
   );
 }

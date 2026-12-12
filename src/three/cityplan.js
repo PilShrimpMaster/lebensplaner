@@ -49,7 +49,7 @@ export const G = 14, OX = 178, OY = 112, ST = 2.4, INSET = 1.8;
 /** Hauptstraßen liegen auf Rasterlinien: [x1, y1, x2, y2, Breite] */
 export const ROADS = [
   [178, -84, 178, 322, 3.4],   // Nord-Süd-Autobahn
-  [108, 112, 248, 112, 2.8],   // Calle Ocho
+  [96, 112, 248, 112, 2.8],    // Calle Ocho (geht im Westen in den Tamiami Trail über)
   [108, 196, 242, 196, 2.8],
   [108, 56, 248, 56, 2.8],
   [220, 154, 220, 300, 2.8],
@@ -68,7 +68,7 @@ export const CURVES = [
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [220, 56, 248, 84];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 225, 255, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223] };
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181] };
 export const WHEEL = [253, 117];
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
@@ -181,7 +181,7 @@ const CURVE_LINES = CURVES.map(c => ({ ...c, line: outline(c.pts, 10) }));
 /** Baut den ganzen Stadtplan einmal (deterministisch) */
 export function buildCity() {
   if (CACHE) return CACHE;
-  const parts = [], palms = [], trees = [], streets = [], parks = [], built = new Set();
+  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], built = new Set();
   const seg = (x1, y1, x2, y2, width) => {
     const [a, b] = w(x1, y1), [c, d] = w(x2, y2);
     const len = Math.hypot(c - a, d - b);
@@ -382,15 +382,17 @@ export function buildCity() {
   // Everglades: Mangroven
   {
     const r = rng(91), P = polys();
-    for (let k = 0; k < 320; k++) {
+    for (let k = 0; k < 420; k++) {
       const x = -40 + r() * 140, y = -80 + r() * 410;
       if (!inPoly(P.glades, x, y) || Math.hypot(x - 48, y - 150) < 9) continue;
       if (P.lakes.some(l => inPoly(l, x, y)) || GLADE_LINES.some(([line, d]) => distLine(line, x, y) < d)) continue;
-      const [wx, wz] = w(x, y); trees.push([wx, wz, 0.3 + r() * 0.4, pick(r, MANGROVE), 0.6]);
+      const [wx, wz] = w(x, y);
+      if (r() < 0.4) palm(palms, wx, wz, r, 0.55 + r() * 0.35); // Sabalpalme
+      else mangroves.push([wx, wz, 0.22 + r() * 0.2, pick(r, MANGROVE), r() * Math.PI]);
     }
   }
 
-  CACHE = { parts, palms, trees, streets, minor, parks };
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves };
   return CACHE;
 }
 
@@ -399,6 +401,15 @@ export function buildCity() {
 export function buildingSolids(city) {
   const out = city.parts.filter(p => (p[0] === 'tw' || p[0] === 'hw' || p[0] === 'tc') && p[2] <= B0 + 0.01).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
   const [hx, hz] = w(236, 70); out.push([hx, hz, 0.84, 1.64]); // Police Station (Sockel)
+  // Wahrzeichen und besondere Häuser (Welteinheiten, grob)
+  const [ax, az] = reservedCenter('home');
+  out.push([ax + 0.235, az + 0.25, 0.27, 1.06], [ax - 0.62, az + 1.275, 0.53, 0.25], [ax - 0.4, az - 1.25, 0.64, 0.31], [ax + 0.85, az - 1.2, 0.15, 0.11], [ax + 1.22, az, 0.06, 1.6]);
+  const [fx, fz] = reservedCenter('freundin'); out.push([fx - 0.05, fz - 0.05, 0.5, 0.42]);
+  const [tx, tz] = reservedCenter('freedom'); out.push([tx, tz + 0.1, 0.52, 0.47]);
+  for (const k of ['campus', 'skyline']) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, 0.62, 0.62]); }
+  const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.72, 1.36, 0.18]);
+  const [kx, kz] = w(...CLINIC); out.push([kx, kz, 0.36, 0.36]);
+  const [gx, gz] = w(48, 150); out.push([gx, gz, 0.75, 0.6]);
   return out;
 }
 
@@ -446,11 +457,15 @@ export function makeDriveRules(city) {
   const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
   const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= 266 && mx <= 308 && my >= 116 && my <= 136);
   const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
+  // Roller: überall auf Land (auch abseits der Straßen) und auf Brücken, aber nicht durch Häuser
+  const onLand = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !blocked(x, z) && (land(mx, my) || onBridge(x, z)); };
+  /** Bodenhöhe für den Roller: Everglades liegen etwas höher */
+  const groundY = (x, z) => (onBridge(x, z) ? 0.67 : inPoly(P.glades, x * S + 200, z * S + 150) ? 0.79 : 0.67);
   /** Passt das Fahrzeug (Länge len, Breite wid) mit Richtung h an diese Stelle? Prüft Bug, Heck und beide Seiten. */
   const fits = (x, z, h, len, wid, boat) => {
-    const c = Math.cos(h), s = -Math.sin(h), ok = boat ? onWater : onRoad;
+    const c = Math.cos(h), s = -Math.sin(h), ok = boat ? onWater : onLand;
     return [[0, 0], [len / 2, 0], [-len / 2, 0], [len / 2, wid / 2], [len / 2, -wid / 2], [-len / 2, wid / 2], [-len / 2, -wid / 2]]
       .every(([f, q]) => ok(x + c * f - s * q, z + s * f + c * q));
   };
-  return { onRoad, onWater, onBridge, blocked, fits };
+  return { onRoad, onWater, onBridge, onLand, groundY, blocked, fits };
 }

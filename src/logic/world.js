@@ -4,10 +4,10 @@
 export const AGENCY = { short: 'CCPD', long: 'Coral Coast Police Department' };
 
 export const AREAS = {
-  schule:     { label: 'Schule',      place: 'Coral Gables',       color: '#b18cff', file: 'offiziell', icon: 'GraduationCap' },
+  schule:     { label: 'Schule',      place: 'Police Station',     color: '#b18cff', file: 'offiziell', icon: 'GraduationCap' },
   arbeit:     { label: 'Arbeit',      place: 'Downtown · Police Station', color: '#35e0ff', file: 'offiziell', icon: 'Briefcase' },
-  privat:     { label: 'Privatleben', place: 'Coconut Grove & Little Havana', color: '#ffb547', file: 'privat', icon: 'Home' },
-  sport:      { label: 'Sport',       place: 'Miami Beach',        color: '#ff4f8b', file: 'privat', icon: 'Dumbbell' },
+  privat:     { label: 'Privatleben', place: 'Deine Wohnung', color: '#ffb547', file: 'privat', icon: 'Home' },
+  sport:      { label: 'Sport',       place: 'Fußballplatz',       color: '#ff4f8b', file: 'privat', icon: 'Dumbbell' },
   gesundheit: { label: 'Gesundheit',  place: 'Key Biscayne',       color: '#4fe3a1', file: 'privat', icon: 'HeartPulse' },
   freundin:   { label: 'Freundin',    place: 'Ritas Haus', color: '#ff8fab', file: 'privat', icon: 'Heart' },
 };
@@ -61,12 +61,10 @@ export const COLLEAGUES = {
 
 // Orte auf der Stadtkarte (SVG-Koordinaten 0..400 x 0..300)
 export const PLACES = [
-  { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Downtown',       area: 'arbeit',     x: 236, y: 70 },
-  { id: 'gables',   name: 'Coral Gables',    sub: 'Akademie',       area: 'schule',     x: 118, y: 200 },
-  { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 240 },
+  { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Arbeit & Schule', area: 'arbeit',     x: 236, y: 70 },
+  { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 243 },
   { id: 'freundin', name: 'Rita', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
-  { id: 'havana',   name: 'Little Havana',   sub: 'Café & Familie', area: 'privat',     x: 148, y: 112 },
-  { id: 'beach',    name: 'Miami Beach',     sub: 'Strand & Gym',   area: 'sport',      x: 346, y: 72 },
+  { id: 'stadium',  name: 'Fußballplatz',    sub: 'Sport',          area: 'sport',      x: 163, y: 175 },
   { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },
   { id: 'glades',   name: 'Everglades',      sub: 'Geheime Hütte',  area: null,         x: 48,  y: 150 },
   { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 287, y: 126 },

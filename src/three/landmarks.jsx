@@ -126,7 +126,39 @@ export function Landmarks({ night }) {
       <DominoPark />
       <LifeguardTowers />
       <GirlfriendHouse night={night} />
+      <Stadium night={night} />
     </>
+  );
+}
+
+/* ---------- Fußballplatz (Sport) mit Tribüne und Flutlicht ---------- */
+function Stadium({ night }) {
+  const [x, z] = reservedCenter('stadium');
+  const W = 2.5, D = 1.12, line = '#f8fafc', Y = 0.072;
+  const L = ({ p, s }) => <Box p={[p[0], Y, p[1]]} s={[s[0], 0.004, s[1]]} c={line} />;
+  return (
+    <group position={[x, B0, z]}>
+      <Box p={[0, 0.03, 0]} s={[3.1, 0.06, 1.48]} c="#5aa95e" receiveShadow />
+      {Array.from({ length: 10 }, (_, k) => <Box key={k} p={[-W / 2 + W / 20 + k * W / 10, 0.066, 0.12]} s={[W / 10, 0.006, D]} c={k % 2 ? '#3f9a4a' : '#4caf56'} />)}
+      <L p={[0, 0.12 - D / 2]} s={[W, 0.018]} /><L p={[0, 0.12 + D / 2]} s={[W, 0.018]} />
+      <L p={[-W / 2, 0.12]} s={[0.018, D]} /><L p={[W / 2, 0.12]} s={[0.018, D]} /><L p={[0, 0.12]} s={[0.018, D]} />
+      <mesh position={[0, Y + 0.001, 0.12]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.16, 0.178, 32]} /><meshBasicMaterial color={line} /></mesh>
+      {[-1, 1].map(sd => <group key={sd}>
+        <L p={[sd * (W / 2 - 0.2), 0.12 - 0.3]} s={[0.4, 0.016]} /><L p={[sd * (W / 2 - 0.2), 0.12 + 0.3]} s={[0.4, 0.016]} /><L p={[sd * (W / 2 - 0.4), 0.12]} s={[0.016, 0.6]} />
+        <Box p={[sd * (W / 2 + 0.03), 0.13, 0.12 - 0.13]} s={[0.012, 0.13, 0.012]} c="#ffffff" />
+        <Box p={[sd * (W / 2 + 0.03), 0.13, 0.12 + 0.13]} s={[0.012, 0.13, 0.012]} c="#ffffff" />
+        <Box p={[sd * (W / 2 + 0.03), 0.195, 0.12]} s={[0.012, 0.012, 0.27]} c="#ffffff" />
+        <Box p={[sd * (W / 2 + 0.07), 0.13, 0.12]} s={[0.06, 0.12, 0.26]} c="#e5e7eb" />
+      </group>)}
+      {/* Tribüne an der Nordseite */}
+      {[0, 1, 2].map(k => <Box key={k} p={[0, 0.07 + k * 0.06, -0.6 - k * 0.05]} s={[2.6, 0.06 + k * 0.06, 0.08]} c={k % 2 ? '#e11d48' : '#2563eb'} castShadow />)}
+      <Box p={[0, 0.3, -0.75]} s={[2.7, 0.03, 0.28]} c="#e5e7eb" />
+      {/* Flutlichtmasten */}
+      {[[-1.45, -0.6], [1.45, -0.6], [-1.45, 0.75], [1.45, 0.75]].map(([px, pz]) => <group key={px + '' + pz}>
+        <Box p={[px, 0.45, pz]} s={[0.03, 0.9, 0.03]} c="#94a3b8" />
+        <mesh position={[px, 0.92, pz]}><boxGeometry args={[0.16, 0.08, 0.04]} /><meshBasicMaterial color={night > 0.3 ? '#fffbe6' : '#cbd5e1'} toneMapped={false} /></mesh>
+      </group>)}
+    </group>
   );
 }
 

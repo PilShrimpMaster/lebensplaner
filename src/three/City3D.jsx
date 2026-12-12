@@ -11,7 +11,7 @@ import { Glades } from './nature.jsx';
 
 import { Icon } from '../components/ui.jsx';
 import { tmp, tmpColor, geos, windowMaterial, Instances, surfaceMaterial } from './shared.jsx';
-import { Extras, Drive, ParkedBoat } from './extras.jsx';
+import { Extras, Drive, ParkedBoat, Motorboat, Sailboat } from './extras.jsx';
 import { Landmarks, HomeApartment } from './landmarks.jsx';
 
 function shapeFrom(points) {
@@ -182,6 +182,24 @@ function Bridge({ from, to }) {
 }
 
 const CAR_COLORS = ['#ff3d8b', '#ffffff', '#35e0ff', '#ffd166', '#222222', '#e63946', '#94a3b8', '#06d6a0'];
+/** Einfaches, erkennbares Auto: Karosserie, Kabine mit Scheiben, Räder, Lichter (Front zeigt nach +x) */
+const WHEEL_GEO = new THREE.CylinderGeometry(0.032, 0.032, 0.025, 10).rotateX(Math.PI / 2);
+function Car({ color, night, kind }) {
+  const van = kind === 'van';
+  return (
+    <group position={[0, -0.04, 0]}>
+      <mesh position={[0, 0.05, 0]} castShadow><boxGeometry args={[0.3, 0.06, 0.14]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[van ? -0.03 : -0.02, 0.105, 0]}><boxGeometry args={[van ? 0.22 : 0.16, 0.06, 0.124]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[van ? 0.081 : 0.061, 0.105, 0]}><boxGeometry args={[0.004, 0.046, 0.11]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[van ? -0.03 : -0.02, 0.108, 0.063]}><boxGeometry args={[van ? 0.19 : 0.13, 0.036, 0.003]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[van ? -0.03 : -0.02, 0.108, -0.063]}><boxGeometry args={[van ? 0.19 : 0.13, 0.036, 0.003]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      {[[0.09, 0.07], [0.09, -0.07], [-0.09, 0.07], [-0.09, -0.07]].map(([x, z]) => <mesh key={x + '' + z} geometry={WHEEL_GEO} position={[x, 0.032, z]}><meshStandardMaterial color="#111827" /></mesh>)}
+      <mesh position={[0.151, 0.055, 0]}><boxGeometry args={[0.004, 0.02, 0.11]} /><meshStandardMaterial color="#fff6d0" emissive="#fff6d0" emissiveIntensity={0.2 + night * 2} /></mesh>
+      <mesh position={[-0.151, 0.055, 0]}><boxGeometry args={[0.004, 0.02, 0.11]} /><meshStandardMaterial color="#ef4444" emissive="#ff3030" emissiveIntensity={0.2 + night * 2} /></mesh>
+    </group>
+  );
+}
+
 function Traffic({ night }) {
   const cars = useRef([]);
   // Fahrwege: Brücken und Hauptstraßen, je zwei Spuren in Gegenrichtung
@@ -201,14 +219,13 @@ function Traffic({ night }) {
       let q = (t * c.speed * 12 / c.len + c.off) % 1; if (c.dir < 0) q = 1 - q;
       const dx = (c.b[0] - c.a[0]) / c.len, dz = (c.b[1] - c.a[1]) / c.len;
       m.position.set(c.a[0] + (c.b[0] - c.a[0]) * q - dz * c.dir * c.lane, c.y, c.a[1] + (c.b[1] - c.a[1]) * q + dx * c.dir * c.lane);
-      m.rotation.y = -Math.atan2(dz, dx);
+      m.rotation.y = -Math.atan2(dz, dx) + (c.dir < 0 ? Math.PI : 0);
     });
   });
   return list.map((c, i) => (
-    <mesh key={i} ref={el => (cars.current[i] = el)}>
-      <boxGeometry args={[0.3, 0.11, 0.14]} />
-      <meshStandardMaterial color={CAR_COLORS[i % CAR_COLORS.length]} emissive={c.dir > 0 ? '#ff4040' : '#fff6d0'} emissiveIntensity={night * 1.5} />
-    </mesh>
+    <group key={i} ref={el => (cars.current[i] = el)}>
+      <Car color={CAR_COLORS[i % CAR_COLORS.length]} night={night} kind={i % 5 === 3 ? 'van' : 'car'} />
+    </group>
   ));
 }
 
@@ -224,8 +241,7 @@ function Boats() {
   });
   return paths.map((_, i) => (
     <group key={i} ref={el => (refs.current[i] = el)}>
-      <mesh castShadow><boxGeometry args={[0.7, 0.16, 0.26]} /><meshStandardMaterial color="#ffffff" /></mesh>
-      <mesh position={[-0.08, 0.14, 0]}><boxGeometry args={[0.28, 0.14, 0.2]} /><meshStandardMaterial color="#35e0ff" /></mesh>
+      <group position={[0, -0.06, 0]}>{i === 1 ? <Sailboat /> : <Motorboat scale={0.75} stripe={i ? '#be123c' : '#0e7490'} />}</group>
     </group>
   ));
 }
@@ -278,9 +294,8 @@ function StationMarina() {
       <mesh><boxGeometry args={[0.18, 0.06, 3.4]} /><meshStandardMaterial color="#9a7b55" /></mesh>
       {[-1.0, -0.25, 0.5, 1.25].map(pz => <mesh key={pz} position={[0.9, 0, pz]}><boxGeometry args={[1.7, 0.05, 0.12]} /><meshStandardMaterial color="#9a7b55" /></mesh>)}
       {boats.map(([bx, bz, l], i) => (
-        <group key={i} position={[bx, 0.06, bz]}>
-          <mesh><boxGeometry args={[l, 0.1, 0.2]} /><meshStandardMaterial color="#ffffff" /></mesh>
-          <mesh position={[-l * 0.1, 0.09, 0]}><boxGeometry args={[l * 0.4, 0.08, 0.16]} /><meshStandardMaterial color={i % 3 === 0 ? '#1e3a8a' : '#e5e7eb'} /></mesh>
+        <group key={i} position={[bx, -0.12, bz]}>
+          <Motorboat scale={l / 0.95} stripe={i % 3 === 0 ? '#1e3a8a' : '#0e7490'} />
         </group>
       ))}
     </group>
@@ -334,7 +349,6 @@ function Marina() {
   return (
     <group position={[x, 0.42, z]}>
       {[0, 1, 2].map(i => <mesh key={i} position={[0.6, 0, -0.8 + i * 0.8]}><boxGeometry args={[2.2, 0.06, 0.18]} /><meshStandardMaterial color="#a07850" /></mesh>)}
-      {[0, 1, 2, 3, 4].map(i => <mesh key={i} position={[0.2 + (i % 3) * 0.7, 0.05, -0.45 + Math.floor(i / 3) * 0.8]}><boxGeometry args={[0.5, 0.12, 0.2]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
     </group>
   );
 }
@@ -463,7 +477,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Land points={LAND.mainland} color="#d8c7a6" />
       <Land points={GLADES} color="#4f8f58" height={0.08} y={0.55} kind="marsh" />
       {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#cfe0a8' : '#e6d6b0'} />)}
-      <Glades />
+      <Glades mangroves={city.mangroves} />
       <Land points={LAND.beach} color="#f3dfae" />
       <Land points={LAND.key} color="#efdcae" />
       <Land points={LAND.port} color="#a9a4b6" height={0.4} />

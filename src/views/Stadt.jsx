@@ -15,8 +15,8 @@ export function casesForPlace(p, cases) {
   const open = cases.filter(c => c.status === 'open');
   if (p.id === 'glades') return open.filter(c => c.file === 'privat' && (c.type === 'ziel' || c.type === 'gross'));
   if (p.id === 'port') return open.filter(c => c.type === 'sonder');
-  if (p.id === 'havana') return open.filter(c => c.area === 'privat' && c.type !== 'ziel' && /anruf|freund|familie|mama|papa|oma|opa|geburtstag|treffen|essen/i.test(c.title));
-  if (p.id === 'grove') return open.filter(c => c.area === 'privat' && c.type !== 'ziel' && !/anruf|freund|familie|mama|papa|oma|opa|geburtstag|treffen|essen/i.test(c.title));
+  if (p.id === 'hq') return open.filter(c => (c.area === 'arbeit' || c.area === 'schule') && c.type !== 'sonder' && !(c.file === 'privat' && c.type === 'ziel'));
+  if (p.id === 'grove') return open.filter(c => c.area === 'privat' && c.type !== 'ziel');
   return open.filter(c => c.area === p.area && c.type !== 'sonder' && !(c.file === 'privat' && c.type === 'ziel'));
 }
 
@@ -72,7 +72,7 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
       stats[p.id] = { open: mine.length, due: mine.filter(c => isDue(c)).length, over: mine.filter(c => isOverdue(c)).length };
     }
     const n = neglect(cases, log);
-    const at = { arbeit: 'hq', schule: 'gables', privat: 'grove', sport: 'beach', gesundheit: 'key', freundin: 'freundin' };
+    const at = { arbeit: 'hq', schule: 'hq', privat: 'grove', sport: 'stadium', gesundheit: 'key', freundin: 'freundin' };
     const storms = Object.entries(n).filter(([, v]) => v > 0.25).map(([area, level]) => {
       const p = PLACES.find(x => x.id === at[area]); return { id: area, level, pos: w(p.x, p.y) };
     });
@@ -124,7 +124,7 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
           {placeCases.length === 0
             ? <div className="empty"><p>Hier ist gerade alles ruhig.</p></div>
             : <div className="list">{placeCases.map(c => <CaseCard key={c.id} c={c} onOpen={onOpen} compact />)}</div>}
-          {place.area && <button className="btn ghost sm" onClick={() => openArea(place.area)}>Alle Akten: {AREAS[place.area].label}</button>}
+          {place.area && (place.id === 'hq' ? ['arbeit', 'schule'] : [place.area]).map(k => <button key={k} className="btn ghost sm" onClick={() => openArea(k)}>Alle Akten: {AREAS[k].label}</button>)}
         </section>
       )}
 
