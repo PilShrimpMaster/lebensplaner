@@ -51,12 +51,12 @@ export const ROADS = [
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [220, 56, 248, 84];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [193, 239, 205, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125] };
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 225, 255, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125] };
 export const WHEEL = [253, 117];
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
 export const TRACK = [318, 254];
-const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
+const KEEP = [PLAZA, [250, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
 const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
 const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
@@ -179,7 +179,15 @@ export function buildCity() {
     if (res) {
       built.add(i + ',' + j);
       const rr = rng(400 + i * 13 + j), [X, Z] = w(cx, cy);
-      const spots = { home: [[0.5, -0.45], [-0.55, 0.5]], domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
+      if (res === 'home') {
+        if (!built.has('homePalms')) {
+          built.add('homePalms');
+          const [HX, HZ] = reservedCenter('home');
+          for (const [ox, oz, h] of [[1.08, 0.1, 1.25], [1.08, 0.75, 1.35], [1.05, 1.4, 1.2], [0.62, 1.05, 1.1], [-0.55, 0.15, 1.0], [-0.95, -0.7, 1.15], [0.75, -1.45, 1.3], [-0.25, 0.85, 0.9]]) palm(palms, HX + ox, HZ + oz, rr, h);
+        }
+        continue;
+      }
+      const spots = { domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
       for (const [ox, oz] of spots) palm(palms, X + ox, Z + oz, rr, 0.8 + rr() * 0.3);
       continue;
     }

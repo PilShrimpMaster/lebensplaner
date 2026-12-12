@@ -61,7 +61,7 @@ export const COLLEAGUES = {
 export const PLACES = [
   { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Downtown',       area: 'arbeit',     x: 236, y: 70 },
   { id: 'gables',   name: 'Coral Gables',    sub: 'Akademie',       area: 'schule',     x: 118, y: 200 },
-  { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 199, y: 245 },
+  { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 240 },
   { id: 'havana',   name: 'Little Havana',   sub: 'Café & Familie', area: 'privat',     x: 148, y: 112 },
   { id: 'beach',    name: 'Miami Beach',     sub: 'Strand & Gym',   area: 'sport',      x: 346, y: 72 },
   { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },

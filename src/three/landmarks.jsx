@@ -130,35 +130,91 @@ export function Landmarks({ night }) {
 }
 
 /* ---------- Deine Wohnung: zweistöckiges Apartmenthaus mit Außentreppe ---------- */
+/* Instanzierte Kleinteile (Geländerschlaufen, Stützen, Türen, Büsche) */
+function Parts({ items, geo, color, emissive }) {
+  const ref = useRef();
+  useEffect(() => {
+    const o = new THREE.Object3D();
+    items.forEach(([p, sc, rot], k) => { o.position.set(...p); o.scale.set(...sc); o.rotation.set(...(rot || [0, 0, 0])); o.updateMatrix(); ref.current.setMatrixAt(k, o.matrix); });
+    ref.current.instanceMatrix.needsUpdate = true;
+  }, [items]);
+  return <instancedMesh ref={ref} args={[geo, null, items.length]} castShadow><meshStandardMaterial color={color} emissive={emissive || '#000000'} /></instancedMesh>;
+}
+
+const BOXG = new THREE.BoxGeometry(1, 1, 1);
+const LOOPG = new THREE.TorusGeometry(1, 0.16, 5, 14);
+const BALLG = new THREE.SphereGeometry(1, 10, 8);
+
+/** Ein zweistöckiger Flügel: Länge entlang x, offener Laubengang auf der +z-Seite. Liefert Teile in Weltkoordinaten der Anlage. */
+function wing(out, cx, cz, L, D, rotY) {
+  const c = Math.cos(rotY), s = Math.sin(rotY);
+  const at = (x, y, z) => [cx + x * c + z * s, y, cz - x * s + z * c];
+  const F = 0.24, front = D / 2;
+  out.walls.push([at(0, F, 0), [L, 2 * F, D], [0, rotY, 0]]);
+  out.white.push([at(0, F + 0.005, front + 0.085), [L, 0.025, 0.17], [0, rotY, 0]]);            // Laubengang
+  out.white.push([at(0, 2 * F + 0.015, 0.07), [L + 0.05, 0.03, D + 0.2], [0, rotY, 0]]);       // Flachdach mit Überstand
+  out.white.push([at(0, F + 0.11, front + 0.165), [L, 0.012, 0.012], [0, rotY, 0]]);           // Handlauf
+  out.teal.push([at(0, 2 * F - 0.005, front + 0.172), [L + 0.04, 0.022, 0.008], [0, rotY, 0]]); // Akzentband
+  for (let x = -L / 2 + 0.03; x <= L / 2 - 0.02; x += 0.06) out.loops.push([at(x, F + 0.065, front + 0.165), [0.028, 0.04, 0.03], [0, rotY, 0]]);
+  for (let x = -L / 2 + 0.12; x < L / 2; x += 0.42) for (const [y, h] of [[F / 2, F], [F * 1.5 + 0.01, F - 0.02]]) {
+    for (const t of [-0.22, 0.22]) out.white.push([at(x + t * h * 0.5, y, front + 0.16), [0.014, h, 0.014], [0, rotY, t]]); // V-Stützen
+  }
+  for (let x = -L / 2 + 0.16; x < L / 2 - 0.08; x += 0.3) for (const y of [0.08, F + 0.09]) {
+    out.doors.push([at(x, y, front + 0.003), [0.075, 0.15, 0.006], [0, rotY, 0]]);
+    out.lamps.push([at(x + 0.08, y + 0.11, front + 0.006), [0.03, 0.02, 0.01], [0, rotY, 0]]);
+  }
+}
+
+/* ---------- Deine Wohnung (nach deinen Fotos: weiße Anlage am Wasser in Coconut Grove) ---------- */
 export function HomeApartment({ night }) {
   const [x, z] = reservedCenter('home');
-  const wall = useNightMat(() => { const m = windowMaterial([3.4, 2.6]); m.color.set('#f6c1a6'); return m; }, night);
-  const lamp = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
-  useEffect(() => { lamp.color.set('#ffd38a').multiplyScalar(0.4 + night * 2.4); }, [night, lamp]);
+  const wall = useNightMat(() => { const m = windowMaterial([3.6, 2.6]); m.color.set('#f4f6f2'); return m; }, night);
+  const tower = useNightMat(() => { const m = windowMaterial([5.2, 4.0]); m.color.set('#ffffff'); return m; }, night);
+  const parts = useMemo(() => {
+    const out = { walls: [], white: [], teal: [], loops: [], doors: [], lamps: [] };
+    wing(out, 0.15, 0.25, 2.1, 0.34, Math.PI / 2);   // langer Flügel, Laubengang zum Wasser
+    wing(out, -0.62, 1.36, 1.05, 0.3, Math.PI);      // kurzer Flügel im Süden, Laubengang zum Hof
+    const bushes = [[0.6, 0.0], [0.6, 0.55], [0.58, 1.2], [-0.25, -0.75], [-1.0, 1.05], [-0.2, 1.0], [-1.1, -0.2], [-0.6, -0.6]]
+      .map(([bx, bz], k) => [[bx, 0.1, bz], [0.11 + (k % 3) * 0.02, 0.09, 0.11 + (k % 2) * 0.02]]);
+    const loungers = [0, 1, 2, 3].map(k => [[1.0, 0.09, -0.92 + k * 0.17], [0.18, 0.025, 0.07]]);
+    const balconies = [];
+    for (let f = 1; f < 12; f++) for (const bx of [-0.85, -0.5, -0.15, 0.1]) balconies.push([[bx, f * 0.25 + 0.02, -0.93], [0.22, 0.02, 0.1]], [[bx, f * 0.25 + 0.07, -0.88], [0.22, 0.07, 0.008]]);
+    const fence = [];
+    for (let fz = -1.55; fz <= 1.6; fz += 0.22) fence.push([[1.2, 0.18, fz], [0.012, 0.14, 0.012]]);
+    return { ...out, bushes, loungers, balconies, fence };
+  }, []);
   return (
     <group position={[x, B0, z]}>
-      <Box p={[0, 0.03, 0]} s={[1.4, 0.06, 1.4]} c="#7cc47f" />
-      <Box p={[0.2, 0.031, 0.42]} s={[0.5, 0.065, 0.5]} c="#9ca3af" />
-      {/* Haus */}
-      <Box p={[-0.15, 0.42, -0.2]} s={[1.0, 0.84, 0.7]} m={wall} castShadow />
-      <Box p={[-0.15, 0.43, 0.155]} s={[1.02, 0.03, 0.04]} c="#ffffff" />
-      <Box p={[-0.15, 0.86, -0.2]} s={[1.06, 0.05, 0.76]} c="#ffffff" />
-      {/* Laubengang oben mit Geländer */}
-      <Box p={[-0.15, 0.43, 0.24]} s={[1.0, 0.03, 0.18]} c="#f8fafc" />
-      <Box p={[-0.15, 0.53, 0.33]} s={[1.0, 0.02, 0.02]} c="#ffffff" />
-      {[-0.6, -0.35, -0.1, 0.15, 0.3].map(px => <Box key={px} p={[px, 0.48, 0.33]} s={[0.015, 0.1, 0.015]} c="#ffffff" />)}
-      {/* Außentreppe */}
-      <Box p={[0.5, 0.22, 0.24]} s={[0.5, 0.03, 0.16]} c="#f8fafc" rotation={[0, 0, 0.75]} />
-      {/* Türen */}
-      <Box p={[-0.45, 0.16, 0.152]} s={[0.14, 0.26, 0.01]} c="#1e3a8a" />
-      <Box p={[0.05, 0.16, 0.152]} s={[0.14, 0.26, 0.01]} c="#1e3a8a" />
-      <Box p={[-0.2, 0.6, 0.152]} s={[0.14, 0.26, 0.01]} c="#1e3a8a" />
-      <Box p={[-0.2, 0.76, 0.16]} s={[0.05, 0.03, 0.03]} m={lamp} />
-      {/* Auto auf dem Stellplatz */}
-      <group position={[0.2, 0.07, 0.42]}>
-        <Box p={[0, 0.06, 0]} s={[0.22, 0.1, 0.4]} c="#1f2937" />
-        <Box p={[0, 0.14, -0.03]} s={[0.2, 0.08, 0.24]} c="#334155" />
-      </group>
+      {/* Rasen bis zur Kaimauer */}
+      <Box p={[0, 0.03, 0]} s={[2.5, 0.06, 3.25]} c="#6cc070" receiveShadow />
+      {/* Kaimauer am Wasser */}
+      <Box p={[1.22, -0.1, 0]} s={[0.1, 0.36, 3.25]} c="#d9dde2" />
+      <Box p={[1.22, 0.1, 0]} s={[0.12, 0.03, 3.25]} c="#eef0f2" />
+      <Parts items={parts.fence} geo={BOXG} color="#f1f5f9" />
+      <Box p={[1.2, 0.24, 0]} s={[0.01, 0.01, 3.15]} c="#f1f5f9" />
+      {/* geschwungene Wege */}
+      {[[-0.45, 0.07, 0.2, 0.9, 0.5], [-0.75, 0.07, -0.35, 0.7, -0.6], [-0.15, 0.07, 0.75, 0.5, 1.1], [0.8, 0.07, 0.45, 0.8, 0], [0.05, 0.07, -0.87, 1.4, 1.57]].map(([px, py, pz, len, rot], k) => (
+        <Box key={k} p={[px, py, pz]} s={[0.07, 0.012, len]} c="#f3f1ea" rotation={[0, rot, 0]} />
+      ))}
+      {/* Pool mit Liegen */}
+      <Box p={[0.82, 0.065, -0.62]} s={[0.56, 0.02, 0.82]} c="#eef0f2" />
+      <Box p={[0.74, 0.076, -0.62]} s={[0.3, 0.01, 0.6]} c="#3fd0e6" />
+      <Parts items={parts.loungers} geo={BOXG} color="#ffffff" />
+      <Box p={[0.85, 0.15, -1.2]} s={[0.28, 0.18, 0.2]} c="#f8fafc" />
+      {/* Flügel der Anlage */}
+      {parts.walls.map(([p, sc, rot], k) => <mesh key={k} position={p} scale={sc} rotation={rot} material={wall} geometry={BOXG} castShadow />)}
+      <Parts items={parts.white} geo={BOXG} color="#ffffff" />
+      <Parts items={parts.teal} geo={BOXG} color="#3cc8b4" />
+      <Parts items={parts.loops} geo={LOOPG} color="#ffffff" />
+      <Parts items={parts.doors} geo={BOXG} color="#4a7fd0" />
+      <Parts items={parts.lamps} geo={BOXG} color="#ffe2a0" emissive={night > 0.3 ? '#ffc861' : '#000000'} />
+      <Parts items={parts.bushes} geo={BALLG} color="#3f8f3a" />
+      {/* Nachbar-Hochhaus mit türkisem Dach */}
+      <mesh position={[-0.4, 1.5, -1.25]} material={tower} castShadow><boxGeometry args={[1.25, 3.0, 0.6]} /></mesh>
+      <Box p={[-0.4, 3.04, -1.25]} s={[1.32, 0.09, 0.66]} c="#43c6ac" />
+      <Box p={[0.235, 1.5, -0.97]} s={[0.04, 3.0, 0.07]} c="#43c6ac" />
+      <Box p={[-0.4, 2.93, -0.945]} s={[1.27, 0.06, 0.02]} c="#43c6ac" />
+      <Parts items={parts.balconies} geo={BOXG} color="#ffffff" />
     </group>
   );
 }
