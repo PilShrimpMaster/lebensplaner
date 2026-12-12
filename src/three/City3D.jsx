@@ -166,6 +166,38 @@ function Streets({ city }) {
   );
 }
 
+/** Grasbüschel, Felsen und runde Büsche (Low-Poly) */
+function GroundDeco({ city, lite, shadow }) {
+  const g = useMemo(() => {
+    // Büschel aus fünf schmalen, leicht geneigten Halmen
+    const pos = [];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + i, ox = Math.cos(a) * 0.25, oz = Math.sin(a) * 0.25, h = 0.7 + (i % 3) * 0.2, lean = 0.25;
+      const tx = ox + Math.cos(a) * lean, tz = oz + Math.sin(a) * lean, px = -Math.sin(a) * 0.09, pz = Math.cos(a) * 0.09;
+      pos.push(ox - px, 0, oz - pz, ox + px, 0, oz + pz, tx, h, tz);
+    }
+    const tuft = new THREE.BufferGeometry(); tuft.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tuft.computeVertexNormals();
+    const rock = new THREE.IcosahedronGeometry(1, 0); rock.scale(1.3, 0.7, 1); rock.translate(0, 0.25, 0);
+    const bush = new THREE.IcosahedronGeometry(1, 1); bush.scale(1, 0.75, 1);
+    return { tuft, rock, bush };
+  }, []);
+  const mats = useMemo(() => ({
+    tuft: new THREE.MeshStandardMaterial({ color: '#3f5f2c', roughness: 1, side: THREE.DoubleSide }),
+    rock: new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
+    bush: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
+  }), []);
+  const setTuft = useMemo(() => ([x, z, s, a]) => { tmp.position.set(x, 0.65, z); tmp.rotation.set(0, a, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s, s * 1.4, s); tmpColor.set('#ffffff'); }, []);
+  const setRock = useMemo(() => ([x, z, s, a, c]) => { tmp.position.set(x, 0.62, z); tmp.rotation.set(0.2, a, 0.1); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s, s, s); tmpColor.set(c); }, []);
+  const setBush = useMemo(() => ([x, z, s, c]) => { tmp.position.set(x, 0.65 + s * 0.45, z); tmp.rotation.set(0, x * 7, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s, s, s); tmpColor.set(c); }, []);
+  return (
+    <>
+      {!lite && <Instances items={city.tufts} geometry={g.tuft} material={mats.tuft} set={setTuft} />}
+      <Instances items={city.rocks} geometry={g.rock} material={mats.rock} set={setRock} shadow={shadow} />
+      <Instances items={city.bushes} geometry={g.bush} material={mats.bush} set={setBush} shadow={shadow} />
+    </>
+  );
+}
+
 /** Meer im Low-Poly-Stil: facettierte, langsam wogende Wellen */
 function Water({ color, night, onClick, lite }) {
   const mat = useMemo(() => {
@@ -958,6 +990,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Buildings parts={city.parts} night={m.night} shadow={shadow} />
       <Palms data={city.palms} shadow={shadow} />
       <Trees data={city.trees} shadow={shadow} />
+      <GroundDeco city={city} lite={lite} shadow={shadow} />
       <Containers data={containers} />
       <Cranes />
       <CargoShip />

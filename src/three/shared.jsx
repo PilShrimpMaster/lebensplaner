@@ -176,7 +176,7 @@ const SURF = {
     float edge = 99.0 + 6.0 * sin(M.y * 0.045 + 0.7) + 3.5 * sin(M.y * 0.11 + 2.1) + 2.0 * sin(M.y * 0.23);
     float n = pFbm(P * 0.7), n2 = pFbm(P * 0.45 + 7.0), m2 = pFbm(P * 1.6 + 3.0), g = pHash(floor(P * 30.0));
     float d = M.x - edge + (pFbm(P * 0.9 + 11.0) - 0.5) * 16.0;
-    vec3 grass = ${lin('#8fc860')} * (mix(vec3(0.74, 0.88, 0.72), vec3(1.12, 1.1, 0.86), n));
+    vec3 grass = ${lin('#a2c25a')} * (mix(vec3(0.8, 0.9, 0.76), vec3(1.1, 1.06, 0.88), n));
     vec3 dry = mix(${lin('#b9b46a')}, ${lin('#9fae5c')}, n2) * (0.92 + 0.16 * m2);
     vec3 marsh = mix(${lin('#4a7f55')}, ${lin('#a99f5a')}, smoothstep(0.3, 0.78, n2)) * (0.88 + 0.22 * m2);
     marsh = mix(marsh, ${lin('#3d6a5a')}, smoothstep(0.62, 0.8, pFbm(P * 0.3 + 21.0)) * 0.7); // nasse, dunkle Stellen
@@ -200,7 +200,7 @@ const SURF = {
     diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.3 * n) + vec3(0.32, 0.4, 0.45) * s * 0.55;`,
 };
 // Low-Poly-Facetten für Landflächen: gleiches Dreiecksraster wie das Meer, aber ruhend (zufällige Höhen je Rasterpunkt)
-const FACET = { land: [1.3, 0.62], grass: [1.3, 0.62], sand: [1.3, 0.5], marsh: [1.3, 0.62], paving: [1.3, 0.2], asphalt: [1.6, 0.1] };
+const FACET = { land: [0.62, 0.3], grass: [0.62, 0.3], sand: [0.62, 0.24], marsh: [0.62, 0.3], paving: [0.7, 0.1], asphalt: [1.6, 0.1] };
 export function surfaceMaterial(kind, params = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, ...params });
   m.userData.uniforms = { uTime: { value: 0 } };
@@ -235,7 +235,9 @@ export function surfaceMaterial(kind, params = {}) {
           // jede Dreiecksfläche bekommt ihre eigene Helligkeit (wie flach schattierte Low-Poly-Flächen)
           vec3 A, B, D; float id; facetTri(vec2(vSurfP.x, -vSurfP.z), A, B, D, id);
           vec3 nl = normalize(cross(B - A, D - A)); if (nl.z < 0.0) nl = -nl;
-          diffuseColor.rgb *= (0.94 + 0.12 * id) * (1.0 + 0.8 * dot(nl.xy, vec2(-0.62, 0.78)));
+          // beleuchtete Flächen warm-gelb, abgewandte kühl-oliv (wie Low-Poly-Landschaften im Abendlicht)
+          float sh = clamp(0.5 + 1.9 * dot(nl.xy, vec2(-0.62, 0.78)), 0.0, 1.0);
+          diffuseColor.rgb *= (0.95 + 0.1 * id) * mix(vec3(0.66, 0.74, 0.7), vec3(1.2, 1.14, 0.9), sh);
         }` : ''));
     if (fc) fs = fs
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
