@@ -199,23 +199,52 @@ const SURF = {
     float s = smoothstep(0.6, 0.78, pFbm(P * 1.8 + vec2(-uTime * 0.12, uTime * 0.05)));
     diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.3 * n) + vec3(0.32, 0.4, 0.45) * s * 0.55;`,
 };
+// Low-Poly-Facetten für Landflächen: gleiches Dreiecksraster wie das Meer, aber ruhend (zufällige Höhen je Rasterpunkt)
+const FACET = { land: [1.3, 0.62], grass: [1.3, 0.62], sand: [1.3, 0.5], marsh: [1.3, 0.62], paving: [1.3, 0.2], asphalt: [1.6, 0.1] };
 export function surfaceMaterial(kind, params = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, ...params });
   m.userData.uniforms = { uTime: { value: 0 } };
+  const fc = FACET[kind];
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, m.userData.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;\nvarying vec3 vSurfN;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
           vSurfP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          vSurfN = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;
         #else
           vSurfP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vSurfN = mat3(modelMatrix) * objectNormal;
         #endif`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;\nuniform float uTime;' + NOISE)
+    let fs = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;\nvarying vec3 vSurfN;\nuniform float uTime;' + NOISE + (fc ? `
+        float fH(vec2 g) { return (pHash(g * 1.37 + vec2(3.1, 7.7)) - 0.5) * ${fc[1].toFixed(3)}; }
+        // Dreieck des Rasters an der Stelle P: Eckpunkte (lokal x, y, Höhe) und eine Kennzahl für die Farbe
+        void facetTri(vec2 P, out vec3 A, out vec3 B, out vec3 D, out float id) {
+          float cs = ${fc[0].toFixed(3)};
+          vec2 q = P / cs, c = floor(q), f = fract(q);
+          bool up = f.x + f.y > 1.0;
+          vec2 a = up ? c + vec2(1.0, 0.0) : c, b = c + vec2(1.0, up ? 1.0 : 0.0), d = c + vec2(0.0, 1.0);
+          A = vec3(a * cs, fH(a)); B = vec3(b * cs, fH(b)); D = vec3(d * cs, fH(d));
+          id = pHash(c * 3.17 + (up ? 0.5 : 0.0));
+        }` : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec2 P = vSurfP.xz; ${SURF[kind]} }`);
+        { vec2 P = vSurfP.xz; ${SURF[kind]} }` + (fc ? `
+        if (vSurfN.y > 0.5) {
+          // jede Dreiecksfläche bekommt ihre eigene Helligkeit (wie flach schattierte Low-Poly-Flächen)
+          vec3 A, B, D; float id; facetTri(vec2(vSurfP.x, -vSurfP.z), A, B, D, id);
+          vec3 nl = normalize(cross(B - A, D - A)); if (nl.z < 0.0) nl = -nl;
+          diffuseColor.rgb *= (0.94 + 0.12 * id) * (1.0 + 0.8 * dot(nl.xy, vec2(-0.62, 0.78)));
+        }` : ''));
+    if (fc) fs = fs
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        if (vSurfN.y > 0.5) {
+          vec3 A, B, D; float id; facetTri(vec2(vSurfP.x, -vSurfP.z), A, B, D, id);
+          vec3 nl = normalize(cross(B - A, D - A)); if (nl.z < 0.0) nl = -nl;
+          normal = normalize((viewMatrix * vec4(nl.x, nl.z, -nl.y, 0.0)).xyz);
+        }`);
+    sh.fragmentShader = fs;
   };
   m.customProgramCacheKey = () => 'surf-' + kind;
   return m;

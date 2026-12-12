@@ -95,18 +95,18 @@ function Skyline({ night }) {
   }), []);
   useEffect(() => { mats.glass.userData.uniforms.uNight.value = night; }, [night, mats]);
   // Stufenturm aus Glas mit weißen Bändern und Dachterrassen
-  const tiers = useMemo(() => [[0, 0.3, 1.2, '#f4f6f8', 'sf'], [0.34, 6.0, 1.1, '#f4f6f8', 'gl'], [6.4, 3.6, 0.85, '#f4f6f8', 'gl'], [10.06, 2.1, 0.6, '#f4f6f8', 'gl']], []);
+  const tiers = useMemo(() => [[0, 0.3, 1.25, '#f4f6f8', 'sf'], [0.34, 2.4, 1.2, '#f4f6f8', 'gl'], [2.84, 1.5, 0.96, '#f4f6f8', 'gl'], [4.44, 0.9, 0.7, '#f4f6f8', 'gl']], []);
   const glassItems = useMemo(() => tiers.filter(t => t[4] === 'gl'), [tiers]);
-  const trims = useMemo(() => [[0.3, 0.04, 1.3], [6.34, 0.1, 1.16], [10.0, 0.08, 0.9], [12.16, 0.1, 0.66], [12.26, 0.2, 0.3]], []);
+  const trims = useMemo(() => [[0.3, 0.04, 1.35], [2.74, 0.1, 1.26], [4.34, 0.1, 1.02], [5.34, 0.1, 0.76], [5.44, 0.2, 0.34]], []);
   const setT = useMemo(() => ([y, h, d, c]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set(c); }, []);
   const setTrim = useMemo(() => ([y, h, d]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set('#ffffff'); }, []);
   return (
-    <group position={[x, B0, z]} scale={[1, 0.7, 1]}>
+    <group position={[x, B0, z]}>
       <Instances items={glassItems} geometry={g.box} material={mats.glass} shadow set={setT} />
       <Instances items={trims} geometry={g.box} material={mats.plain} shadow set={setTrim} />
-      <mesh position={[0, 0.15, 0]}><boxGeometry args={[1.2, 0.3, 1.2]} /><meshStandardMaterial color="#3b5a75" /></mesh>
-      <mesh position={[0, 13.4, 0]}><cylinderGeometry args={[0.02, 0.05, 2, 6]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
-      <mesh position={[0, 14.45, 0]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
+      <mesh position={[0, 0.15, 0]}><boxGeometry args={[1.25, 0.3, 1.25]} /><meshStandardMaterial color="#3b5a75" /></mesh>
+      <mesh position={[0, 6.1, 0]}><cylinderGeometry args={[0.02, 0.05, 1.1, 6]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
+      <mesh position={[0, 6.7, 0]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
     </group>
   );
 }

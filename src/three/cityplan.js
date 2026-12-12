@@ -107,38 +107,15 @@ export function urban(x, y, m = 0) {
   return x >= 104 && ring(x, y, m).every(([a, b]) => inMain(a, b) && !inGlades(a, b));
 }
 
-/* ---------- Raster und Hauptstraßen (Kartenpunkte) ---------- */
-export const G = 14, OX = 178, OY = 112, ST = 2.4, INSET = 1.8;
-/** Hauptstraßen liegen auf Rasterlinien: [x1, y1, x2, y2, Breite] */
-export const ROADS = [
-  [178, -84, 178, 322, 3.4],   // Nord-Süd-Autobahn
-  [96, 112, 248, 112, 2.8],    // Calle Ocho (geht im Westen in den Tamiami Trail über)
-  [108, 196, 242, 196, 2.8],
-  [108, 56, 248, 56, 2.8],
-  [220, 154, 220, 300, 2.8],
-  [136, 154, 248, 154, 2.8],
-  [220, 224, 248, 224, 2.8],   // Zufahrt Rickenbacker
-  [178, -84, 248, -84, 2.8],   // Hafenstraße am Nordrand
-  [220, -84, 220, -14, 2.8],   // Zufahrt Industriegebiet
-  [178, 42, 248, 42, 2.8],     // Zufahrt Venetian Causeway
-  [178, -14, 248, -14, 2.8],   // Zufahrt Nord-Damm
-];
-// Geschwungene Straßen (Kartenpunkte): schräger Highway durch Grove und ein Boulevard durch Coral Gables
-export const CURVES = [
-  { pts: [[178, 166], [192, 178], [206, 194], [220, 212]], wd: 2.8 },
-  { pts: [[136, 154], [128, 166], [119, 180], [112, 196]], wd: 2.6 },
-  // geschwungene Wohnstraßen, damit nicht alles im Raster liegt
-  { pts: [[108, 238], [124, 247], [142, 244], [158, 252], [172, 266], [186, 272]], wd: 2.4 },
-  { pts: [[110, -40], [128, -25], [146, -19], [164, -5], [178, 6]], wd: 2.4 },
-  { pts: [[108, 302], [128, 289], [150, 293], [172, 283], [190, 290]], wd: 2.4 },
-  { pts: [[150, 40], [160, 56], [158, 74], [168, 90], [178, 98]], wd: 2.4 },
-];
-// Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
+/* ---------- Straßennetz nach dem Vorbild Miamis (Kartenpunkte) ----------
+ * Miami ist kein einheitliches Raster: Hauptachsen folgen der Bucht (Biscayne Blvd, Brickell Ave, Bayshore),
+ * US-1 läuft schräg nach Südwesten, Coral Way schwingt als Allee nach Westen, I-95 zieht in Bögen nach Süden.
+ * Jedes Viertel hat ein eigenes Straßenmuster: enges Raster in Downtown, gedrehtes Raster in Brickell und
+ * „The Roads“, geschwungene Straßen in Coral Gables, verwinkelte Wege unter Bäumen in Coconut Grove. */
 export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [221.3, 57.5, 246.7, 82.7];
-// Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181],
-  // Wahrzeichen für das Miami-Gefühl (Kartenpunkte, je ein oder zwei Blöcke)
+// Reservierte Flächen für besondere Orte und Wahrzeichen (Kartenpunkte)
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 115, 205, 127], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 115, 149, 127], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181],
   mtower: [221.8, 99.8, 232.2, 110.2], arena: [235.8, 29.8, 246.2, 40.2], museum: [235.8, 15.8, 246.2, 26.2],
   wynwood: [207.8, 1.8, 232.2, 12.2], vizcaya: [235.8, 197.8, 246.2, 208.2], ballpark: [151.8, 127.8, 176.2, 138.2] };
 export const WHEEL = [343.5, -100]; // Riesenrad am Nordende von Miami Beach (Freizeit)
@@ -147,9 +124,207 @@ export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w(
 export const TRACK = [318, 254];
 export const PORT = [190, -112, 262, -86.2];
 const KEEP = [PORT, PLAZA, [250, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
-const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
-const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
+const inRect = ([x0, y0, x1, y1], x, y, m = 0) => x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
+
+/** Hauptstraßen als geschwungene Linien: { pts, wd } */
+export const ARTERIALS = [
+  { id: 'i95', wd: 3.4, pts: [[176, -84], [177, -50], [174, -12], [178, 28], [186, 62], [190, 92], [188, 112], [184, 140], [182, 166], [178, 196], [173, 230], [170, 270], [168, 322]] },
+  { id: 'port', wd: 2.8, pts: [[176, -84], [205, -84.5], [232, -84], [248, -84]] },
+  { id: 'bisc', wd: 3, pts: [[234, -84], [234.5, -52], [234, -14], [234, 14], [234, 28], [234, 42], [229, 50], [219, 58], [217, 76], [217, 96], [218, 112]] },
+  { id: 'brickell', wd: 3, pts: [[236, 112], [241, 124], [244, 139], [242, 156], [238, 172], [234, 186], [230.5, 200], [231, 213], [240, 221.5], [248, 224]] },
+  { id: 'ocho', wd: 2.8, pts: [[97, 112], [140, 112], [180, 112], [218, 112], [236, 112], [248, 112]] },
+  { id: 'coral', wd: 2.8, pts: [[218, 124], [202, 133], [184, 141], [166, 151], [148, 159], [130, 167], [106, 176]] },
+  { id: 'us1', wd: 3, pts: [[241, 123], [232, 132], [223, 145], [213, 161], [203, 178], [193, 196], [181, 214], [166, 232], [151, 251], [137, 274], [125, 302], [118, 322]] },
+  { id: 'main', wd: 2.6, pts: [[231, 213], [223, 225], [214, 236], [203, 245], [190, 251], [178, 261], [165, 276], [152, 288]] },
+  { id: 'n36', wd: 2.8, pts: [[106, -18], [128, -13], [150, -16], [176, -13], [205, -14], [234, -14], [248, -14]] },
+  { id: 'venetian', wd: 2.6, pts: [[186, 46], [204, 43], [220, 42], [234, 42], [248, 42]] },
+  { id: 'indus', wd: 2.6, pts: [[220, -84], [218, -62], [221, -38], [219, -14]] },
+  { id: 'sr836', wd: 2.8, pts: [[104, 76], [128, 72], [152, 68], [172, 66], [186, 62]] },
+  { id: 'lejeune', wd: 2.6, pts: [[131, 112], [130, 140], [127, 167], [129, 195], [133, 232], [130, 262], [127, 300]] },
+  { id: 'nw27', wd: 2.6, pts: [[143, -80], [144, -46], [141, -14], [140, 24], [138, 72], [140, 112]] },
+  { id: 'bird', wd: 2.6, pts: [[106, 258], [124, 256], [140, 252], [151, 251]] },
+  { id: 'bkey', wd: 2.4, pts: [[244, 139], [252, 139]] },
+];
+/** Viertel: Mittelpunkt, Drehung (Grad), Abstände der Straßen, Muster und Bebauung */
+export const PATCHES = [
+  { id: 'downtown', c: [226, 124], ang: 0, s: [17, 15], kind: 'grid', style: 'downtown', wgt: 1.1 },
+  { id: 'brickell', c: [234, 168], ang: 22, s: [15, 18], kind: 'grid', style: 'downtown' },
+  { id: 'overtown', c: [198, 84], ang: 0, s: [17, 13], kind: 'grid', style: 'midrise' },
+  { id: 'edgewater', c: [214, 24], ang: 5, s: [19, 13], kind: 'grid', style: 'midrise' },
+  { id: 'haiti', c: [204, -36], ang: -4, s: [22, 15], kind: 'grid', style: 'suburb' },
+  { id: 'industry', c: [210, -66], ang: 0, s: [28, 22], kind: 'grid', style: 'industry', wgt: 0.8 },
+  { id: 'allapattah', c: [156, 22], ang: 3, s: [21, 14], kind: 'grid', style: 'suburb' },
+  { id: 'brownsville', c: [146, -46], ang: -2, s: [20, 15], kind: 'grid', style: 'suburb' },
+  { id: 'west', c: [120, 40], ang: 0, s: [20, 14], kind: 'grid', style: 'suburb' },
+  { id: 'havana', c: [166, 100], ang: 0, s: [16, 11], kind: 'grid', style: 'havana' },
+  { id: 'flagami', c: [118, 130], ang: 0, s: [18, 13], kind: 'grid', style: 'suburb' },
+  { id: 'shenandoah', c: [186, 158], ang: 0, s: [19, 13], kind: 'grid', style: 'suburb' },
+  { id: 'roads', c: [214, 186], ang: 45, s: [15, 15], kind: 'grid', style: 'midrise', wgt: 0.8 },
+  { id: 'gables', c: [138, 214], ang: 8, s: [20, 16], kind: 'curvy', style: 'gables', wgt: 1.25 },
+  { id: 'grove', c: [204, 244], ang: -20, s: [16, 14], kind: 'organic', style: 'grove' },
+  { id: 'south', c: [150, 298], ang: -12, s: [22, 16], kind: 'curvy', style: 'suburb' },
+  { id: 'kendall', c: [114, 276], ang: 0, s: [22, 17], kind: 'grid', style: 'suburb' },
+];
+// Kreisverkehre in Coral Gables (Mittelpunkt, Radius)
+export const ROUNDABOUTS = [[146, 196, 3.6], [123, 236, 3.6]];
+
+const deg = Math.PI / 180;
+const patchOf = (x, y) => {
+  let best = null, bd = 1e9;
+  for (const p of PATCHES) {
+    const d = Math.hypot(x - p.c[0], y - p.c[1]) / (p.wgt || 1) + 3.5 * Math.sin(x * 0.071 + y * 0.053 + p.c[0]) + 2.5 * Math.sin(y * 0.11 - x * 0.04);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+};
+const lineLen = pts => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+/** nächster Punkt auf einer Polylinie: [abstand, x, y, tx, ty] */
+function nearestOn(line, x, y) {
+  let best = [1e9, 0, 0, 1, 0];
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ay] = line[i], [bx, by] = line[i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), px = ax + dx * t, py = ay + dy * t, d = Math.hypot(x - px, y - py);
+    if (d < best[0]) { const L = Math.sqrt(L2); best = [d, px, py, dx / L, dy / L]; }
+  }
+  return best;
+}
+function segX(ax, ay, bx, by, cx, cy, dx, dy) {
+  const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy, den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+  return t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? [t, u, ax + rx * t, ay + ry * t] : null;
+}
+
+let NET;
+/** Baut das ganze Straßennetz und teilt es an allen Kreuzungen: Kanten { pts, wd, major } (Kartenpunkte) */
+export function roadNet() {
+  if (NET) return NET;
+  const art = ARTERIALS.map(a => ({ pts: a.pts.length > 2 ? outline(a.pts, 6) : a.pts, wd: a.wd, major: true, id: a.id }));
+  const artNear = (x, y) => { let b = [1e9]; for (const a of art) { const n = nearestOn(a.pts, x, y); if (n[0] < b[0]) b = n; } return b; };
+  const lines = [...art];
+  // Kreisverkehre
+  for (const [cx, cy, R] of ROUNDABOUTS) lines.push({ pts: Array.from({ length: 21 }, (_, i) => [cx + Math.cos(i / 20 * Math.PI * 2) * R, cy + Math.sin(i / 20 * Math.PI * 2) * R]), wd: 2.2, major: false, ring: true });
+
+  // Nebenstraßen je Viertel (an Viertelgrenzen keine doppelten, eng parallelen Straßen)
+  const taken = new Map(), TC = 4, tkey = (x, y) => Math.floor(x / TC) + ',' + Math.floor(y / TC);
+  const crowded = (x, y, dx, dy, pid) => {
+    const i0 = Math.floor(x / TC), j0 = Math.floor(y / TC);
+    for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 2; j <= j0 + 2; j++) for (const q of taken.get(i + ',' + j) || [])
+      if (q[4] !== pid && Math.hypot(q[0] - x, q[1] - y) < 6.5 && Math.abs(q[2] * dx + q[3] * dy) > 0.8) return true;
+    return false;
+  };
+  PATCHES.forEach((p, pi) => {
+    const r = rng(300 + pi * 71), a = p.ang * deg, ca = Math.cos(a), sa = Math.sin(a), R = 80;
+    const toM = (u, v) => [p.c[0] + u * ca - v * sa, p.c[1] + u * sa + v * ca];
+    const amp = p.kind === 'curvy' ? 3.4 : p.kind === 'organic' ? 4.5 : 0;
+    const drop = p.kind === 'organic' ? 0.3 : p.style === 'suburb' ? 0.14 : p.style === 'gables' ? 0.12 : 0;
+    for (const fam of [0, 1]) {
+      const sp = p.s[fam], off = r() * sp, dirx = fam ? -sa : ca, diry = fam ? ca : sa;
+      for (let k = -R; k <= R; k += sp) {
+        const kk = k + off, id = Math.round(k / sp);
+        let run = [];
+        const flush = () => {
+          if (run.length > 1) {
+            // Wohnviertel: manche Stücke fallen weg, so entstehen unterschiedlich große Blöcke und Sackgassen
+            if (drop) {
+              let piece = [], lim = 12 + r() * 22, acc = 0;
+              const keep = q => { if (q.length > 1 && r() > drop) lines.push({ pts: q, wd: 2.2, major: false, curvy: !!amp }); };
+              for (let i = 0; i < run.length; i++) {
+                piece.push(run[i]); if (i) acc += Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]);
+                if (acc > lim) { keep(piece); piece = [run[i]]; acc = 0; lim = 12 + r() * 22; }
+              }
+              keep(piece);
+            } else lines.push({ pts: run, wd: p.style === 'downtown' ? 2.4 : 2.2, major: false, curvy: !!amp });
+          }
+          run = [];
+        };
+        for (let t = -R; t <= R; t += 1) {
+          const wob = amp ? amp * Math.sin(t * (p.kind === 'organic' ? 0.085 : 0.06) + id * 1.7 + fam * 2.1) + (p.kind === 'organic' ? 1.8 * Math.sin(t * 0.19 + id * 2.3) : 0) : 0;
+          const [x, y] = fam === 0 ? toM(t, kk + wob) : toM(kk + wob, t);
+          let ok = patchOf(x, y) === p && urban(x, y, 1.6) && !KEEP.some(q => inRect(q, x, y, 1.8)) && !ROUNDABOUTS.some(([cx, cy, R0]) => Math.hypot(x - cx, y - cy) < R0 + 0.3);
+          if (ok) { const n = artNear(x, y); if (n[0] < 5.5 && Math.abs(n[3] * dirx + n[4] * diry) > 0.8) ok = false; }
+          if (ok && crowded(x, y, dirx, diry, pi)) ok = false;
+          if (ok) { run.push([x, y]); const k2 = tkey(x, y); if (!taken.has(k2)) taken.set(k2, []); taken.get(k2).push([x, y, dirx, diry, pi]); } else flush();
+        }
+        flush();
+      }
+    }
+  });
+  // vereinfachen (gerade Linien: nur Endpunkte) und zu kurze Stücke weglassen
+  let all = lines.filter(l => l.major || l.ring || lineLen(l.pts) > 5).map(l => (l.major || l.ring ? l : { ...l, pts: l.curvy ? l.pts.filter((_, i) => i % 2 === 0 || i === l.pts.length - 1) : [l.pts[0], l.pts[l.pts.length - 1]] }));
+
+  // Enden von Straßen geradeaus bis zur nächsten Straße verlängern (T-Kreuzungen statt loser Enden)
+  const ends = (l, i, D) => {
+    for (const end of [0, 1]) {
+      const P = end ? l.pts[l.pts.length - 1] : l.pts[0], Q = end ? l.pts[l.pts.length - 2] : l.pts[1];
+      const fx = P[0] - Q[0], fy = P[1] - Q[1], fl = Math.hypot(fx, fy) || 1, ux = fx / fl, uy = fy / fl;
+      const R = [P[0] + ux * D, P[1] + uy * D];
+      let best = null;
+      all.forEach((o, j) => {
+        if (j === i) return;
+        for (let k = 0; k < o.pts.length - 1; k++) {
+          const h = segX(P[0], P[1], R[0], R[1], o.pts[k][0], o.pts[k][1], o.pts[k + 1][0], o.pts[k + 1][1]);
+          if (h && h[0] * D > 0.05 && (!best || h[0] < best[0])) best = h;
+        }
+      });
+      if (!best) continue;
+      const L = best[0] * D; let ok = true;
+      for (let t = 0.5; t < L; t += 1) { const x = P[0] + ux * t, y = P[1] + uy * t; if (!urban(x, y, 0.5) || KEEP.some(q => inRect(q, x, y, 0.6))) { ok = false; break; } }
+      if (!ok) continue;
+      const tip = [P[0] + ux * (L + 0.25), P[1] + uy * (L + 0.25)];
+      if (end) l.pts = [...l.pts, tip]; else l.pts = [tip, ...l.pts];
+    }
+  };
+  all.forEach((l, i) => { if (!l.major && !l.ring) ends(l, i, 10); });
+  all.forEach((l, i) => { if (l.major && l.id !== 'bkey' && l.id !== 'ocho') ends(l, i, 6); });
+
+  // alle Schnittpunkte finden (Raster für die Suche)
+  const C = 10, grid = new Map(), segsOf = [];
+  all.forEach((l, li) => l.pts.forEach((p, k) => {
+    if (k === l.pts.length - 1) return;
+    const q = l.pts[k + 1];
+    for (let i = Math.floor(Math.min(p[0], q[0]) / C); i <= Math.floor(Math.max(p[0], q[0]) / C); i++)
+      for (let j = Math.floor(Math.min(p[1], q[1]) / C); j <= Math.floor(Math.max(p[1], q[1]) / C); j++) {
+        const key = i + ',' + j; if (!grid.has(key)) grid.set(key, []); grid.get(key).push([li, k]);
+      }
+  }));
+  const splits = all.map(() => []), seen = new Set();
+  for (const list of grid.values()) for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+    const [l1, k1] = list[a], [l2, k2] = list[b];
+    if (l1 === l2) continue;
+    const key = l1 < l2 ? `${l1}:${k1}|${l2}:${k2}` : `${l2}:${k2}|${l1}:${k1}`; if (seen.has(key)) continue; seen.add(key);
+    const A = all[l1].pts, B = all[l2].pts;
+    const hit = segX(A[k1][0], A[k1][1], A[k1 + 1][0], A[k1 + 1][1], B[k2][0], B[k2][1], B[k2 + 1][0], B[k2 + 1][1]);
+    if (!hit) continue;
+    splits[l1].push([k1 + hit[0], hit[2], hit[3]]); splits[l2].push([k2 + hit[1], hit[2], hit[3]]);
+  }
+  // an den Schnittpunkten teilen
+  const edges = [];
+  all.forEach((l, li) => {
+    const n = l.pts.length - 1, sp = splits[li].sort((a, b) => a[0] - b[0]);
+    const cuts = [{ s: 0, x: l.pts[0][0], y: l.pts[0][1], j: false }];
+    for (const [s0, x, y] of sp) {
+      const last = cuts[cuts.length - 1];
+      if (Math.hypot(x - last.x, y - last.y) < 0.4) { last.j = true; last.x = x; last.y = y; } else cuts.push({ s: s0, x, y, j: true });
+    }
+    const tail = cuts[cuts.length - 1], E = l.pts[n];
+    if (Math.hypot(E[0] - tail.x, E[1] - tail.y) >= 0.4) cuts.push({ s: n, x: E[0], y: E[1], j: false });
+    const pieces = [];
+    for (let c = 0; c < cuts.length - 1; c++) {
+      const A = cuts[c], B = cuts[c + 1], pts = [[A.x, A.y]];
+      for (let k = Math.floor(A.s) + 1; k < B.s - 1e-6 && k <= n; k++) if (k > A.s + 1e-6) pts.push(l.pts[k]);
+      pts.push([B.x, B.y]);
+      pieces.push({ pts, j0: A.j, j1: B.j, len: lineLen(pts) });
+    }
+    pieces.forEach(pc => {
+      if (!l.major && !l.ring && (!pc.j0 || !pc.j1) && pc.len < 1.5) return; // Überstand hinter einer T-Kreuzung
+      if (pc.len < 0.3) return;
+      edges.push({ pts: pc.pts, wd: l.wd, major: !!l.major, ring: !!l.ring });
+    });
+  });
+  NET = { edges };
+  return NET;
+}
 
 /* ---------- Farben ---------- */
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -298,37 +473,7 @@ function tower(P, x, z, fw, fd, H, r) {
   if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.035, 0.5 + r() * 0.5, 0.035, '#9ca3af']);
 }
 
-/** Schlanker Wohnturm wie in Downtown/Brickell: weiß mit Balkonbändern, türkises Glas mit weißen Kanten oder runder Glasturm */
 const WHITE = ['#ffffff', '#f8f6f1', '#f3f4f6', '#fbf7ee'];
-function slimTower(P, x, z, fw, fd, H, r, podium = false) {
-  let y0 = B0;
-  if (podium) { // Parkhaus-/Laden-Sockel über die ganze Fläche
-    const pw = fw + 0.18, pd = fd + 0.18;
-    P.push(['sf', x, B0, z, pw, FLOOR, pd, '#eef1f4'], ['hw', x, B0 + FLOOR, z, pw, FLOOR * 2, pd, '#e7e5e0']);
-    flatRoof(P, x, B0 + FLOOR * 3, z, pw, pd, r, '#ffffff', false);
-    P.push(['bx', x + pw * 0.3, B0 + FLOOR * 3 + 0.02, z + pd * 0.3, pw * 0.22, 0.012, pd * 0.22, '#5fd4e6']); // Pool auf dem Sockel
-    y0 = B0 + FLOOR * 3 + 0.02;
-  } else { P.push(['sf', x, B0, z, fw, FLOOR, fd, '#eef1f4']); band(P, x, B0 + FLOOR, z, fw, fd, '#ffffff', 0.04, 0.08); y0 = B0 + FLOOR + 0.04; }
-  const body = Math.max(FLOOR * 4, Math.round((H - (y0 - B0)) / FLOOR) * FLOOR), top = y0 + body, st = r();
-  if (st < 0.42) { // weißer Wohnturm mit umlaufenden Balkonen
-    P.push(['tw', x, y0, z, fw * 0.94, body, fd * 0.94, pick(r, WHITE)]);
-    for (let k = 1; k < body / FLOOR; k++) band(P, x, y0 + k * FLOOR - 0.012, z, fw * 0.94, fd * 0.94, '#ffffff', 0.024, 0.045);
-    P.push(['gt', x + fw * 0.2, y0, z + fd * 0.47, fw * 0.36, body, 0.02, '#ffffff']); // Glasstreifen an der Front
-  } else if (st < 0.78) { // türkises Glas mit weißen Kanten
-    P.push(['gt', x, y0, z, fw, body, fd, '#ffffff']);
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) P.push(['bx', x + sx * (fw / 2 - 0.02), y0, z + sz * (fd / 2 - 0.02), 0.06, body, 0.06, '#ffffff']);
-    for (let k = 6; k < body / FLOOR; k += 6) band(P, x, y0 + k * FLOOR - 0.015, z, fw, fd, '#ffffff', 0.03, 0.03);
-  } else { // runder Glasturm
-    const d = Math.min(fw, fd);
-    P.push(['ct', x, y0, z, d, body, d, '#ffffff']);
-    for (let k = 4; k < body / FLOOR; k += 4) P.push(['cy', x, y0 + k * FLOOR - 0.015, z, d * 1.05, 0.03, d * 1.05, '#ffffff']);
-    P.push(['cy', x, top, z, d * 1.06, 0.07, d * 1.06, '#ffffff'], ['cy', x, top + 0.07, z, d * 0.55, 0.16, d * 0.55, '#e5e7eb']);
-    return;
-  }
-  flatRoof(P, x, top, z, fw, fd, r, '#ffffff');
-  if (r() < 0.5) P.push(['bx', x, top + 0.025, z, fw * 0.5, 0.22, fd * 0.5, '#f8fafc'], ['bx', x, top + 0.245, z, fw * 0.54, 0.03, fd * 0.54, '#ffffff']); // Krone
-  else P.push(['bx', x, top + 0.025, z, fw * 0.36, 0.16, fd * 0.36, '#dfe3e8']);
-}
 
 /* ---------- Industriegebiet ---------- */
 const IND_WALL = ['#cfd6de', '#b8c4cf', '#e2dccf', '#a9b8c6', '#d9d4c7', '#c7cfc3'];
@@ -418,9 +563,121 @@ function scatter(r, n, cx, cz, half, minD, put) {
   }
 }
 
-/* ---------- Bezirke ---------- */
-const DIST = [['industry', 214, -52, 36], ['downtown', 236, 104, 32], ['downtown', 240, 142, 24], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
-const district = (x, y) => (DIST.find(([, cx, cy, rr]) => Math.hypot(x - cx, y - cy) < rr) || ['suburb'])[0];
+/* ---------- Bebauung entlang der Straßen ----------
+ * Grundstücke werden an beiden Seiten jeder Straße aufgereiht und zur Straße gedreht; jedes Haus wird lokal
+ * gebaut (Front nach +z) und dann an seinen Platz gedreht. Kollisionen prüft ein Raster mit gedrehten Rechtecken. */
+const obb = (x, z, ux, uz, hx, hz) => ({ x, z, ux, uz, hx, hz });
+function obbHit(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const [lx, lz] of [[a.ux, a.uz], [-a.uz, a.ux], [b.ux, b.uz], [-b.uz, b.ux]]) {
+    const ra = a.hx * Math.abs(a.ux * lx + a.uz * lz) + a.hz * Math.abs(-a.uz * lx + a.ux * lz);
+    const rb = b.hx * Math.abs(b.ux * lx + b.uz * lz) + b.hz * Math.abs(-b.uz * lx + b.ux * lz);
+    if (Math.abs(dx * lx + dz * lz) > ra + rb) return false;
+  }
+  return true;
+}
+const obbExt = o => [Math.abs(o.ux) * o.hx + Math.abs(o.uz) * o.hz, Math.abs(o.uz) * o.hx + Math.abs(o.ux) * o.hz];
+function spatial(cell = 1) {
+  const m = new Map();
+  const cells = (o, f) => { const [ex, ez] = obbExt(o); for (let i = Math.floor((o.x - ex) / cell); i <= Math.floor((o.x + ex) / cell); i++) for (let j = Math.floor((o.z - ez) / cell); j <= Math.floor((o.z + ez) / cell); j++) f(i + ',' + j); };
+  return {
+    add(o) { cells(o, k => { if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); },
+    hits(o) { let hit = false; cells(o, k => { if (!hit) for (const q of m.get(k) || []) if (obbHit(o, q)) { hit = q; break; } }); return hit; },
+  };
+}
+/** Teile, Palmen und Bäume aus lokalem Bau (Front nach +z) gedreht an (X, Z) übernehmen */
+function placeLocal(city, loc, X, Z, phi) {
+  const c = Math.cos(phi), s = Math.sin(phi), tx = (x, z) => [X + x * c + z * s, Z - x * s + z * c];
+  for (const p of loc.parts) { const q = p.slice(); [q[1], q[3]] = tx(p[1], p[3]); q[8] = (p[8] || 0) + phi; city.parts.push(q); }
+  for (const p of loc.palms) { const q = p.slice(); [q[0], q[1]] = tx(p[0], p[1]); city.palms.push(q); }
+  for (const p of loc.trees) { const q = p.slice(); [q[0], q[1]] = tx(p[0], p[1]); city.trees.push(q); }
+}
+
+/** Kräftiger Wohnturm wie in Downtown/Brickell (breite Grundfläche, höchstens etwa viermal so hoch wie breit) */
+function resTower(P, fw, fd, H, r) {
+  // Sockel mit Läden und Parkdecks über das ganze Grundstück, darauf der Turm
+  const pod = r() < 0.65, tw = pod ? fw * (0.7 + r() * 0.12) : fw * 0.92, td = pod ? fd * (0.62 + r() * 0.12) : fd * 0.88;
+  let y0 = B0;
+  if (pod) {
+    P.push(['sf', 0, B0, 0, fw, FLOOR, fd, '#eef1f4'], ['hw', 0, B0 + FLOOR, 0, fw, FLOOR * 2, fd, '#e7e5e0']);
+    flatRoof(P, 0, B0 + FLOOR * 3, 0, fw, fd, r, '#ffffff', false);
+    if (r() < 0.6) P.push(['bx', fw * 0.3, B0 + FLOOR * 3 + 0.02, -fd * 0.3, fw * 0.24, 0.012, fd * 0.2, '#5fd4e6']); // Pool auf dem Sockel
+    y0 = B0 + FLOOR * 3 + 0.02;
+  } else { P.push(['sf', 0, B0, 0, tw, FLOOR, td, '#eef1f4']); band(P, 0, B0 + FLOOR, 0, tw, td, '#ffffff', 0.04, 0.08); y0 = B0 + FLOOR + 0.04; }
+  const body = Math.max(FLOOR * 4, Math.round((H - (y0 - B0)) / FLOOR) * FLOOR), top = y0 + body, st = r(), z0 = pod ? -fd * 0.08 : 0;
+  if (st < 0.45) { // weißer Wohnturm mit umlaufenden Balkonbändern und Glasstreifen
+    const wall = pick(r, WHITE);
+    P.push(['tw', 0, y0, z0, tw, body, td, wall]);
+    for (let k = 1; k < body / FLOOR; k++) band(P, 0, y0 + k * FLOOR - 0.012, z0, tw, td, '#ffffff', 0.026, 0.06);
+    P.push(['gt', -tw * 0.18, y0, z0 + td / 2 + 0.005, tw * 0.3, body, 0.02, '#ffffff'], ['gt', tw / 2 + 0.005, y0, z0 + td * 0.1, 0.02, body, td * 0.34, '#ffffff']);
+    if (r() < 0.5) { // abgerundete Ecke
+      const d = Math.min(tw, td) * 0.5;
+      P.push(['ct', tw / 2 - d / 2, y0, z0 + td / 2 - d / 2, d, body + 0.05, d, '#ffffff']);
+    }
+  } else if (st < 0.78) { // türkises Glas mit weißen Kanten und Bändern
+    P.push(['gt', 0, y0, z0, tw, body, td, '#ffffff']);
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) P.push(['bx', sx * (tw / 2 - 0.025), y0, z0 + sz * (td / 2 - 0.025), 0.07, body, 0.07, '#ffffff']);
+    for (let k = 5; k < body / FLOOR; k += 5) band(P, 0, y0 + k * FLOOR - 0.015, z0, tw, td, '#ffffff', 0.035, 0.03);
+  } else { // ovaler Glasturm mit weißen Ringen
+    const d = Math.min(tw, td) * 1.02;
+    P.push(['ct', 0, y0, z0, tw, body, d, '#ffffff']);
+    for (let k = 4; k < body / FLOOR; k += 4) P.push(['cy', 0, y0 + k * FLOOR - 0.015, z0, tw * 1.04, 0.03, d * 1.04, '#ffffff']);
+    P.push(['cy', 0, top, z0, tw * 1.05, 0.07, d * 1.05, '#ffffff'], ['cy', 0, top + 0.07, z0, tw * 0.55, 0.16, d * 0.55, '#e5e7eb']);
+    return;
+  }
+  flatRoof(P, 0, top, z0, tw, td, r, '#ffffff');
+  if (r() < 0.5) P.push(['bx', 0, top + 0.025, z0, tw * 0.55, 0.24, td * 0.55, '#f8fafc'], ['bx', 0, top + 0.265, z0, tw * 0.6, 0.035, td * 0.6, '#ffffff']); // Krone
+  else P.push(['bx', 0, top + 0.025, z0, tw * 0.36, 0.16, td * 0.36, '#dfe3e8']);
+}
+/** Villa in Coral Gables: Walmdach, Anbau, Pool und große Bäume (Front nach +z) */
+function villa(L, fw, fd, r) {
+  const wall = pick(r, VILLA), roof = pick(r, TERRA), m = r() < 0.5 ? 1 : -1;
+  house(L.parts, -0.12 * m * fw, fd * 0.12, fw * 0.62, fd * 0.5, 0.4 + r() * 0.08, wall, roof, 'hip', false, r);
+  if (r() < 0.7) house(L.parts, fw * 0.24 * m, -fd * 0.04, fw * 0.3, fd * 0.42, 0.34, wall, roof, 'hip', false, r);
+  if (r() < 0.6) L.parts.push(['bx', -fw * 0.25 * m, B0, -fd * 0.33, fw * 0.3, 0.085, fd * 0.2, '#4fd1e8']);
+  tree(L.trees, fw * 0.38 * m, -fd * 0.36, r, 0.2 + r() * 0.06);
+  r() < 0.5 ? palm(L.palms, -fw * 0.42 * m, fd * 0.4, r) : tree(L.trees, -fw * 0.42 * m, fd * 0.38, r, 0.17);
+}
+/** Einfamilienhaus vorn, Garten hinten (Grove und Vorstadt) */
+function home(L, fw, fd, r, grove) {
+  const hd = Math.min(fd * 0.55, 0.42 + r() * 0.08), hw = Math.min(fw - 0.08, 0.38 + r() * 0.14);
+  const kinds = grove ? ['gab', 'gab', 'hip'] : ['gab', 'gab', 'hip', 'flat'];
+  house(L.parts, (r() - 0.5) * (fw - hw) * 0.6, fd / 2 - hd / 2 - 0.04, hw, hd, 0.26 + r() * 0.12, pick(r, HOUSE), pick(r, ROOF), pick(r, kinds), r() < 0.5, r);
+  const gz = -fd / 2 + 0.17, g = r();
+  if (g < (grove ? 0.6 : 0.42)) tree(L.trees, (r() - 0.5) * fw * 0.5, gz, r, 0.16 + r() * 0.08);
+  else if (g < (grove ? 0.92 : 0.66)) palm(L.palms, (r() - 0.5) * fw * 0.5, gz, r, 0.7 + r() * 0.3);
+  else L.parts.push(['bx', 0, B0, gz, Math.min(0.3, fw * 0.5), 0.085, 0.2, '#4fd1e8']);
+  if (grove && r() < 0.5) tree(L.trees, fw * 0.4 * (r() < 0.5 ? 1 : -1), fd * 0.32, r, 0.15 + r() * 0.07);
+}
+// Grundstücksgrößen je Bebauung (Breite an der Straße, Tiefe) und Abstand untereinander (Welteinheiten)
+const LOTS = {
+  downtown: { sizes: [[1.35, 1.25], [1.15, 1.05], [0.95, 0.9]], gap: 0.12, park: 0.05 },
+  midrise: { sizes: [[0.95, 0.8], [0.75, 0.7], [0.6, 0.6]], gap: 0.08, park: 0.06 },
+  havana: { sizes: [[0.56, 0.62], [0.46, 0.55], [0.4, 0.45]], gap: 0.03, park: 0.05 },
+  gables: { sizes: [[1.0, 0.92], [0.85, 0.8], [0.7, 0.7]], gap: 0.12, park: 0.08 },
+  suburb: { sizes: [[0.62, 0.78], [0.52, 0.66], [0.46, 0.56]], gap: 0.1, park: 0.06 },
+  grove: { sizes: [[0.62, 0.8], [0.52, 0.66], [0.46, 0.56]], gap: 0.16, park: 0.08 },
+  industry: { sizes: [[1.4, 1.1], [1.1, 1.0], [0.9, 0.9]], gap: 0.12, park: 0.02 },
+  strip: { sizes: [[0.8, 0.62], [0.62, 0.56], [0.5, 0.5]], gap: 0.06, park: 0.03 },
+};
+const CORES = [[228, 118], [240, 154]];
+function buildLot(L, style, fw, fd, r, X, Z, major) {
+  const face = [0, 1];
+  if (style === 'downtown') {
+    const mx = X * S + 200, my = Z * S + 150, dd = Math.min(...CORES.map(([a, b]) => Math.hypot(mx - a, my - b)));
+    let hMax = 1.5 + 3.1 * Math.max(0, 1 - dd / 40);
+    if (mx > 212 && mx < 252 && my > 84 && my < 100) hMax = Math.min(hMax, 2.4); // Blick auf die Police Station freihalten
+    const H = Math.min(hMax * (0.6 + r() * 0.4), 3.3 * Math.min(fw, fd));
+    if (H < 1.6) r() < 0.6 ? apartment(L.parts, 0, 0, fw, fd, r, face, 6) : shop(L.parts, 0, 0, fw, fd, r, face);
+    else if (r() < 0.25) tower(L.parts, 0, 0, fw * 0.9, fd * 0.85, H, r);
+    else resTower(L.parts, fw, fd, H, r);
+  } else if (style === 'midrise') r() < 0.62 ? apartment(L.parts, 0, 0, fw, fd, r, face, 6) : shop(L.parts, 0, 0, fw, fd, r, face);
+  else if (style === 'havana') r() < 0.75 ? shop(L.parts, 0, 0, fw, fd, r, face, HAVANA) : apartment(L.parts, 0, 0, fw, fd, r, face, 3);
+  else if (style === 'strip') r() < 0.7 ? shop(L.parts, 0, 0, fw, fd, r, face, r() < 0.4 ? HAVANA : WALL) : apartment(L.parts, 0, 0, fw, fd, r, face, 3);
+  else if (style === 'gables') villa(L, fw, fd, r);
+  else if (style === 'industry') industrial(L.parts, 0, 0, Math.min(fw, fd), r, L.trees);
+  else home(L, fw, fd, r, style === 'grove');
+}
 
 /* ---------- Miami Beach ---------- */
 const lerpEdge = (pts, y) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; if (y >= y1 && y <= y2) return x1 + (x2 - x1) * (y - y1) / (y2 - y1); } return pts[pts.length - 1][0]; };
@@ -428,182 +685,133 @@ const BEACH_W = [[331, -112], [334, -60], [334, -40], [338, 20], [346, 80], [352
 const BEACH_E = [[351, -112], [354, -60], [352, -40], [358, 30], [366, 90], [366, 150], [356, 204]];
 export const beachAt = (y, f) => { const a = lerpEdge(BEACH_W, y), b = lerpEdge(BEACH_E, y); return a + (b - a) * f; };
 
-let CACHE;
 const GLADE_LINES = [...channelLines().map(c => [c, 3.2]), ...TRAILS.map(t => [outline(t.pts, 8), 3])];
-const CURVE_LINES = CURVES.map(c => ({ ...c, line: outline(c.pts, 10) }));
+let CACHE;
 /** Baut den ganzen Stadtplan einmal (deterministisch) */
 export function buildCity() {
   if (CACHE) return CACHE;
-  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], blocks = [], edges = [], built = new Set();
-  const seg = (x1, y1, x2, y2, width) => {
-    const [a, b] = w(x1, y1), [c, d] = w(x2, y2);
-    const len = Math.hypot(c - a, d - b);
-    streets.push([(a + c) / 2, (b + d) / 2, len, width / S, Math.atan2(d - b, c - a)]);
+  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], walks = [], joints = [];
+  const city = { parts, palms, trees };
+  const edges = roadNet().edges.slice();
+  const roads = spatial(1), lots = spatial(1), lanes = spatial(1);
+
+  // Straßen: Segmente, runde Gelenke an jedem Knick (keine Lücken in Kurven und Kreuzungen) und Gehwege darunter
+  const WALK = 0.12;
+  const minorE = edges.filter(e => !e.major), majorE = edges.filter(e => e.major);
+  const addRoad = e => {
+    const P = e.pts.map(([x, y]) => w(x, y)), hw = e.wd / S / 2;
+    for (let k = 0; k < P.length - 1; k++) {
+      const [a, b] = P[k], [c, d] = P[k + 1], len = Math.hypot(c - a, d - b); if (len < 1e-4) continue;
+      const ux = (c - a) / len, uz = (d - b) / len;
+      streets.push([(a + c) / 2, (b + d) / 2, len, hw * 2, Math.atan2(uz, ux)]);
+      walks.push([(a + c) / 2, (b + d) / 2, len, hw * 2 + WALK * 2, Math.atan2(uz, ux)]);
+      roads.add(obb((a + c) / 2, (b + d) / 2, ux, uz, len / 2 + hw * 0.6, hw + WALK + 0.02));
+      lanes.add(obb((a + c) / 2, (b + d) / 2, ux, uz, len / 2 + hw, hw + 0.02));
+    }
+    P.forEach(([x, z]) => { joints.push([x, z, hw, e.major ? 1 : 0]); walks.push([x, z, 0, hw * 2 + WALK * 2, 0, 1]); });
   };
-
-  // Blöcke bebauen
-  for (let i = -6; i < 6; i++) for (let j = -15; j < 17; j++) {
-    const bx = OX + i * G, by = OY + j * G;
-    const x0 = bx + INSET, y0 = by + INSET, x1 = bx + G - INSET, y1 = by + G - INSET;
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const r = rng(1000 + (i + 10) * 97 + (j + 10) * 7919);
-    const res = Object.keys(RESERVED).find(k => hitsRect(RESERVED[k], x0, y0, x1, y1));
-    if (res) {
-      built.add(i + ',' + j);
-      const rr = rng(400 + i * 13 + j), [X, Z] = w(cx, cy);
-      if (res === 'home') {
-        if (!built.has('homePalms')) {
-          built.add('homePalms');
-          const [HX, HZ] = reservedCenter('home');
-          for (const [ox, oz, h] of [[1.08, 0.1, 1.25], [1.08, 0.75, 1.35], [1.05, 1.4, 1.2], [0.62, 1.05, 1.1], [-0.55, 0.15, 1.0], [-0.95, -0.7, 1.15], [0.75, -1.45, 1.3], [-0.25, 0.85, 0.9]]) palm(palms, HX + ox, HZ + oz, rr, h);
-        }
-        continue;
-      }
-      const spots = { freundin: [[0.02, 0.5], [0.36, 0.58], [-0.55, -0.52], [0.5, -0.5]], domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
-      for (const [ox, oz] of spots) palm(palms, X + ox, Z + oz, rr, 0.8 + rr() * 0.3);
-      continue;
-    }
-    if (KEEP.some(k => hitsRect(k, x0, y0, x1, y1))) continue;
-    // Von einer geschwungenen Straße durchschnittene Blöcke werden zu Grünstreifen mit Bäumen
-    const cut = CURVE_LINES.find(c => [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [cx, cy], [cx, y0], [cx, y1], [x0, cy], [x1, cy]].some(([a, b]) => distLine(c.line, a, b) < c.wd / 2 + 1.4) || distLine(c.line, cx, cy) < 7.5);
-    if (cut && urban(cx, cy, 0.6)) {
-      built.add(i + ',' + j);
-      const [X, Z] = w(cx, cy), I = (G - 2 * INSET) / S;
-      parks.push([X, Z, I + 0.12]);
-      scatter(r, 6, X, Z, I / 2 - 0.1, 0.3, (x, z) => { if (distLine(cut.line, x * S + 200, z * S + 150) > cut.wd / 2 + 2.2) (r() < 0.5 ? palm(palms, x, z, r) : tree(trees, x, z, r, 0.15 + r() * 0.1)); });
-      continue;
-    }
-    if (![[x0, y0], [x1, y0], [x0, y1], [x1, y1], [cx, cy]].every(([a, b]) => urban(a, b, 0.6))) {
-      // Uferstreifen: nur Palmen auf dem Land, keine Häuser
-      for (let k = 0; k < 4; k++) {
-        const mx = x0 + r() * (x1 - x0), my = y0 + r() * (y1 - y0);
-        if (urban(mx, my, 2.2) && Math.hypot(mx - WHEEL[0], my - WHEEL[1]) > 11) { const [px, pz] = w(mx, my); palm(palms, px, pz, r, 0.8 + r() * 0.4); }
-      }
-      continue;
-    }
-    built.add(i + ',' + j);
-    blocks.push([bx, by]);
-    const [X, Z] = w(cx, cy);
-    const I = (G - 2 * INSET) / S; // Innenmaß des Blocks in Welteinheiten (1.3)
-    const d = district(cx, cy);
-    const parkChance = { industry: 0.04, downtown: 0.06, midrise: 0.08, havana: 0.08, gables: 0.12, grove: 0.14, suburb: 0.13 }[d];
-
-    if (r() < parkChance) {
-      parks.push([X, Z, I + 0.12]);
-      const palmy = d === 'downtown' || d === 'havana' || d === 'midrise' ? 0.7 : 0.3;
-      scatter(r, 4 + Math.floor(r() * 4), X, Z, I / 2 - 0.15, 0.36, (x, z) => (r() < palmy ? palm(palms, x, z, r) : tree(trees, x, z, r, 0.16 + r() * 0.12)));
-      if (r() < 0.5) parts.push(['bx', X, B0, Z, 0.22, 0.12, 0.22, '#e5e7eb'], ['bx', X, B0 + 0.12, Z, 0.12, 0.1, 0.12, '#7dd3fc']); // Brunnen
-      continue;
-    }
-
-    if (d === 'industry') {
-      industrial(parts, X, Z, I, r, trees);
-    } else if (d === 'downtown') {
-      // Dichte Skyline wie Downtown/Brickell: viele schlanke, hohe Türme in Weiß und Türkisglas
-      const dd = Math.min(Math.hypot(cx - 236, cy - 104), Math.hypot(cx - 240, cy - 142) + 2);
-      let hMax = 3 + 7.5 * Math.max(0, 1 - dd / 36);
-      if (cx > 220 && cx < 252 && cy > 84 && cy < 100) hMax = Math.min(hMax, 3.2); // Blick auf die Police Station freihalten
-      const q = r(), half = I / 2;
-      if (q < 0.2) {
-        const f = I - 0.36;
-        slimTower(parts, X, Z, f * 0.72, f * 0.62, hMax * (0.75 + r() * 0.25), r, true);
-      } else if (q < 0.7) {
-        const alongX = r() < 0.5;
-        for (const s2 of [-1, 1]) {
-          const lx = alongX ? X + s2 * half / 2 : X, lz = alongX ? Z : Z + s2 * half / 2;
-          slimTower(parts, lx, lz, (alongX ? half : I * 0.8) - 0.16, (alongX ? I * 0.8 : half) - 0.16, hMax * (0.55 + r() * 0.45), r);
-        }
-      } else if (q < 0.88) {
-        for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) slimTower(parts, X + sx * half / 2, Z + sz * half / 2, half - 0.16, half - 0.16, hMax * (0.45 + r() * 0.5), r);
-      } else {
-        const f = I - 0.16 - r() * 0.2;
-        tower(parts, X, Z, f, f * (0.75 + r() * 0.25), hMax * (0.5 + r() * 0.5), r);
-      }
-    } else if (d === 'midrise') {
-      const n = r() < 0.5 ? 2 : 4, half = I / 2;
-      const lots = n === 2 ? (r() < 0.5 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-      for (const [sx, sz] of lots) {
-        const lw = sx ? half : I, ld = sz ? half : I;
-        const face = sx && sz ? (r() < 0.5 ? [sx, 0] : [0, sz]) : sx ? [sx, 0] : [0, sz];
-        const lx = X + sx * half / 2, lz = Z + sz * half / 2, fw = lw - 0.14 - r() * 0.08, fd = ld - 0.14 - r() * 0.08;
-        r() < 0.62 ? apartment(parts, lx, lz, fw, fd, r, face, 6) : shop(parts, lx, lz, fw, fd, r, face);
-      }
-    } else if (d === 'havana') {
-      const half = I / 2;
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const lx = X + sx * half / 2, lz = Z + sz * half / 2;
-        if (r() < 0.14) { palm(palms, lx, lz, r, 0.7 + r() * 0.3); continue; }
-        const face = r() < 0.5 ? [sx, 0] : [0, sz], fw = half - 0.1 - r() * 0.06, fd = half - 0.1 - r() * 0.1;
-        r() < 0.75 ? shop(parts, lx, lz, fw, fd, r, face, HAVANA) : apartment(parts, lx, lz, fw, fd, r, face, 3);
-      }
-    } else if (d === 'gables') {
-      // Villa mit Walmdach, Pool und großen Bäumen; Lage im Block gespiegelt
-      const fx = r() < 0.5 ? 1 : -1, fz = r() < 0.5 ? 1 : -1;
-      const P = (ox, oz) => [X + ox * fx, Z + oz * fz];
-      const wall = pick(r, VILLA), roof = pick(r, TERRA);
-      const [mx, mz] = P(-0.18, -0.15); house(parts, mx, mz, 0.7, 0.5, 0.4 + r() * 0.08, wall, roof, 'hip');
-      if (r() < 0.7) { const [wx, wz] = P(0.06, 0.18); house(parts, wx, wz, 0.3, 0.42, 0.34, wall, roof, 'hip'); }
-      if (r() < 0.6) { const [px, pz] = P(0.42, -0.38); parts.push(['bx', px, B0, pz, 0.28, 0.085, 0.2, '#4fd1e8']); }
-      const [t1x, t1z] = P(0.45, 0.45); tree(trees, t1x, t1z, r, 0.2 + r() * 0.06);
-      const [t2x, t2z] = P(-0.45, 0.42); r() < 0.5 ? palm(palms, t2x, t2z, r) : tree(trees, t2x, t2z, r, 0.18);
-      if (r() < 0.5) { const [t3x, t3z] = P(0.45, 0.02); tree(trees, t3x, t3z, r, 0.15); }
-    } else {
-      // Grove und Vorstadt: zwei Grundstücke je Block, Haus vorn, Garten hinten
-      const grove = d === 'grove', alongX = r() < 0.5, half = I / 2;
-      for (const s of [-1, 1]) {
-        if (!grove && r() < 0.12) { // unbebautes Grundstück mit Bäumen
-          const lx = alongX ? X + s * half / 2 : X, lz = alongX ? Z : Z + s * half / 2;
-          tree(trees, lx, lz, r, 0.2); continue;
-        }
-        const dir = r() < 0.5 ? 1 : -1;
-        // Grundstück: quer (half) x längs (I); Haus am einen Ende, Garten am anderen
-        const across = alongX ? [X + s * half / 2, null] : [null, Z + s * half / 2];
-        const hx = alongX ? across[0] : X - dir * 0.28, hz = alongX ? Z - dir * 0.28 : across[1];
-        const gx = alongX ? across[0] : X + dir * 0.36, gz = alongX ? Z + dir * 0.36 : across[1];
-        const fa = 0.38 + r() * 0.12, fl = 0.4 + r() * 0.12;
-        const kinds = grove ? ['gab', 'gab', 'hip'] : ['gab', 'gab', 'hip', 'flat'];
-        house(parts, hx, hz, alongX ? fa : fl, alongX ? fl : fa, 0.26 + r() * 0.12, pick(r, HOUSE), pick(r, ROOF), pick(r, kinds), r() < 0.5);
-        const g = r();
-        if (g < (grove ? 0.55 : 0.4)) tree(trees, gx, gz, r, 0.16 + r() * 0.08);
-        else if (g < (grove ? 0.9 : 0.62)) palm(palms, gx, gz, r, 0.7 + r() * 0.3);
-        else if (g < (grove ? 1 : 0.8)) parts.push(['bx', gx, B0, gz, alongX ? 0.22 : 0.3, 0.085, alongX ? 0.3 : 0.22, '#4fd1e8']);
-      }
-    }
-  }
-
-  // Nebenstraßen: nur Rasterstücke, die an einen bebauten Block grenzen
-  for (let i = -6; i <= 6; i++) for (let j = -15; j <= 17; j++) {
-    const x = OX + i * G, y = OY + j * G;
-    for (const [x2, y2, n1, n2] of [[x + G, y, `${i},${j - 1}`, `${i},${j}`], [x, y + G, `${i - 1},${j}`, `${i},${j}`]]) {
-      if (!built.has(n1) && !built.has(n2)) continue;
-      const mx = (x + x2) / 2, my = (y + y2) / 2;
-      if (!urban(x, y, 0.5) || !urban(x2, y2, 0.5) || !urban(mx, my, 1)) continue;
-      if (KEEP.some(k => inRect(k, mx, my)) || onMajor(mx, my)) continue;
-      // In Wohngebieten fallen manche Nebenstraßen weg: größere, unterschiedlich lange Blöcke mit grünem Durchgang
-      const dz = district(mx, my), rs = rng(7000 + (i + 10) * 131 + (j + 20) * 17 + (x2 > x ? 1 : 0));
-      if ((dz === 'suburb' || dz === 'gables' || dz === 'grove') && built.has(n1) && built.has(n2) && rs() < 0.3) {
-        for (const t of [0.25, 0.75]) { const [px, pz] = w(x + (x2 - x) * t, y + (y2 - y) * t); rs() < 0.5 ? tree(trees, px, pz, rs, 0.16 + rs() * 0.08) : palm(palms, px, pz, rs, 0.7 + rs() * 0.3); }
-        continue;
-      }
-      const ext = ST / 2;
-      const sx0 = Math.min(x, x2) - ext, sx1 = Math.max(x, x2) + ext, sy0 = Math.min(y, y2) - ext, sy1 = Math.max(y, y2) + ext;
-      // Straße, die tief in eine freie Fläche (Wohnung, Stadion, Vorplatz) hineinragt, entfällt
-      if (KEEP.some(([a, b, c, d]) => Math.min(sx1, c) - Math.max(sx0, a) > 0.6 && Math.min(sy1, d) - Math.max(sy0, b) > 0.6)) continue;
-      seg(x - (x2 > x ? ext : 0), y - (y2 > y ? ext : 0), x2 + (x2 > x ? ext : 0), y2 + (y2 > y ? ext : 0), ST);
-      edges.push({ pts: [[x, y], [x2, y2]], wd: ST });
-    }
-  }
+  minorE.forEach(addRoad);
   const minor = streets.length;
-  for (const [x1, y1, x2, y2, wd] of ROADS) {
-    seg(x1, y1, x2, y2, wd);
-    // Für den Verkehr an jedem Rasterpunkt teilen, damit Kreuzungen Knoten werden
-    const vert = x1 === x2, a = vert ? y1 : x1, b = vert ? y2 : x2, o = vert ? OY : OX;
-    const cuts = [a]; for (let t = o + Math.ceil((a - o) / G + 1e-6) * G; t < b - 1e-6; t += G) cuts.push(t); cuts.push(b);
-    for (let k = 0; k < cuts.length - 1; k++) edges.push({ pts: vert ? [[x1, cuts[k]], [x1, cuts[k + 1]]] : [[cuts[k], y1], [cuts[k + 1], y1]], wd, major: true });
+  majorE.forEach(addRoad);
+  // Brücken (der Teil über Land) blockieren ebenfalls
+  for (const b of BRIDGES) { const [x1, z1] = w(...b.from), [x2, z2] = w(...b.to), L = Math.hypot(x2 - x1, z2 - z1); roads.add(obb((x1 + x2) / 2, (z1 + z2) / 2, (x2 - x1) / L, (z2 - z1) / L, L / 2, 0.3)); }
+  for (const k of KEEP) { const [a, b] = w(k[0], k[1]), [c, d] = w(k[2], k[3]); lots.add(obb((a + c) / 2, (b + d) / 2, 1, 0, (c - a) / 2 + 0.04, (d - b) / 2 + 0.04)); }
+
+  // Grundstücke an beiden Straßenseiten: Hauptstraßen zuerst (große Häuser an den Achsen)
+  const styleAt = (x, y, major) => { const s = patchOf(x, y).style; return major && (s === 'suburb' || s === 'grove') ? 'strip' : s; };
+  const free = o => {
+    if (roads.hits(o) || lots.hits(o)) return false;
+    const vx = -o.uz, vz = o.ux;
+    for (const [sx, sz] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = o.x + o.ux * o.hx * sx + vx * o.hz * sz, z = o.z + o.uz * o.hx * sx + vz * o.hz * sz;
+      if (!urban(x * S + 200, z * S + 150, 0.4)) return false;
+    }
+    return true;
+  };
+  let seed = 1;
+  for (const e of [...majorE, ...minorE]) {
+    if (e.ring) continue;
+    const P = e.pts.map(([x, y]) => w(x, y)), hw = e.wd / S / 2;
+    const cum = [0]; for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+    const L = cum[cum.length - 1];
+    const at = t => { let k = 1; while (k < P.length - 1 && cum[k] < t) k++; const [a, b] = P[k - 1], [c, d] = P[k], l = cum[k] - cum[k - 1] || 1e-6, f = (t - cum[k - 1]) / l; return [a + (c - a) * f, b + (d - b) * f, (c - a) / l, (d - b) / l]; };
+    for (const side of [-1, 1]) {
+      let t = 0.1;
+      while (t < L - 0.3) {
+        const [px, pz] = at(t), mid = at(Math.min(L, t + 0.3)), ux = mid[2], uz = mid[3], nx = -uz * side, nz = ux * side;
+        const style = styleAt(px * S + 200, pz * S + 150, e.major), cfg = LOTS[style], r = rng(seed++ * 7919 + 13);
+        let placed = false;
+        for (const [fw0, fd1] of [...cfg.sizes, ...(style === 'gables' || style === 'industry' ? [] : [[0.5, 0.48], [0.42, 0.42]])].flatMap(([a, b]) => [[a, b * 1.25], [a, b], [a, b * 0.8], [a, b * 0.64]])) {
+          const fw = fw0 * (0.92 + r() * 0.16), fd = Math.max(fd1, 0.42) * (0.95 + r() * 0.1);
+          if (t + fw > L + 0.2) continue;
+          const [qx, qz] = at(Math.min(L, t + fw / 2)), off = hw + WALK + 0.03 + fd / 2;
+          const o = obb(qx + nx * off, qz + nz * off, ux, uz, fw / 2, fd / 2);
+          if (!free(o)) continue;
+          lots.add(obb(o.x, o.z, ux, uz, fw / 2 + cfg.gap / 2, fd / 2 + 0.02));
+          const phi = Math.atan2(-nx, -nz), L2 = { parts: [], palms: [], trees: [] };
+          if (r() < cfg.park) { // kleiner Park mit Bäumen und Brunnen
+            parks.push([o.x, o.z, fw, fd, -Math.atan2(uz, ux)]);
+            const palmy = style === 'downtown' || style === 'havana' || style === 'midrise' ? 0.7 : 0.3;
+            scatter(r, 3 + Math.floor(fw * fd * 4), 0, 0, Math.min(fw, fd) / 2 - 0.12, 0.3, (x, z) => (r() < palmy ? palm(L2.palms, x, z, r) : tree(L2.trees, x, z, r, 0.15 + r() * 0.1)));
+            if (fw * fd > 0.5 && r() < 0.6) L2.parts.push(['bx', 0, B0, 0, 0.22, 0.12, 0.22, '#e5e7eb'], ['bx', 0, B0 + 0.12, 0, 0.12, 0.1, 0.12, '#7dd3fc']);
+          } else buildLot(L2, style, fw, fd, r, o.x, o.z, e.major);
+          placeLocal(city, L2, o.x, o.z, phi);
+          t += fw + cfg.gap; placed = true; break;
+        }
+        if (!placed) t += 0.15;
+      }
+    }
   }
-  for (const c of CURVE_LINES) {
-    for (let k = 0; k < c.line.length - 1; k++) { const [a, b] = c.line[k], [d, e] = c.line[k + 1], L = Math.hypot(d - a, e - b), ux = (d - a) / L, uy = (e - b) / L; seg(a - ux * 0.6, b - uy * 0.6, d + ux * 0.6, e + uy * 0.6, c.wd); }
-    edges.push({ pts: c.line, wd: c.wd, major: true });
+
+  // Alleebäume: Palmen an den Prachtstraßen, Laubbäume in Wohnstraßen (auf dem Gehweg, nicht auf Fahrbahn oder Grundstück)
+  {
+    const r = rng(4242);
+    for (const e of edges) {
+      if (e.ring) continue;
+      const P = e.pts.map(([x, y]) => w(x, y)), hw = e.wd / S / 2;
+      const st = patchOf(...e.pts[0]).style;
+      const palmsRow = e.major ? (st === 'downtown' || st === 'midrise' || st === 'havana') : st === 'havana';
+      const leafy = !e.major && (st === 'gables' || st === 'grove' || st === 'suburb');
+      const coral = e.major && (st === 'gables' || st === 'suburb' || st === 'grove' || st === 'strip');
+      if (!palmsRow && !leafy && !coral) continue;
+      const step = leafy ? (st === 'suburb' ? 1.1 : 0.6) : 0.75;
+      for (let k = 0; k < P.length - 1; k++) {
+        const [a, b] = P[k], [c, d] = P[k + 1], len = Math.hypot(c - a, d - b); if (len < 0.3) continue;
+        const ux = (c - a) / len, uz = (d - b) / len;
+        for (let t = 0.35 + r() * 0.2; t < len - 0.35; t += step) for (const sd of [-1, 1]) {
+          const off = hw + WALK * 0.55, x = a + ux * t - uz * off * sd, z = b + uz * t + ux * off * sd;
+          const pt = obb(x, z, 1, 0, 0.04, 0.04);
+          if (lots.hits(pt) || !urban(x * S + 200, z * S + 150, 0.3)) continue;
+          // nicht auf einer anderen Fahrbahn (eigene Straße liegt genau daneben)
+          if (lanes.hits(pt)) continue;
+          if (palmsRow || (coral && r() < 0.6)) palm(palms, x, z, r, 0.85 + r() * 0.35); else tree(trees, x, z, r, 0.15 + r() * 0.07);
+        }
+      }
+    }
+  }
+
+  // Besondere Orte: Palmen rund um Wohnung, Ritas Haus, Domino-Park und Freedom Tower
+  {
+    const rr = rng(400);
+    const [HX, HZ] = reservedCenter('home');
+    for (const [ox, oz, h] of [[1.08, 0.1, 1.25], [1.08, 0.75, 1.35], [1.05, 1.4, 1.2], [0.62, 1.05, 1.1], [-0.55, 0.15, 1.0], [-0.95, -0.7, 1.15], [0.75, -1.45, 1.3], [-0.25, 0.85, 0.9]]) palm(palms, HX + ox, HZ + oz, rr, h);
+    const spots = { freundin: [[0.02, 0.5], [0.36, 0.58], [-0.55, -0.52], [0.5, -0.5]], domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] };
+    for (const k of Object.keys(spots)) { const [X, Z] = reservedCenter(k); for (const [ox, oz] of spots[k]) palm(palms, X + ox, Z + oz, rr, 0.8 + rr() * 0.3); }
+  }
+  // Promenade: Palmen an der Uferkante der Stadt
+  {
+    const r = rng(77), P = polys();
+    let last = null;
+    for (const [mx, my] of P.main) {
+      if (mx < 180 || my < -80 || my > 330 || (last && Math.hypot(mx - last[0], my - last[1]) < 4.5)) continue;
+      // ein Stück landeinwärts
+      let ix = 0, iy = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inMain(mx + dx * 2.5, my + dy * 2.5)) { ix += dx; iy += dy; }
+      const l = Math.hypot(ix, iy) || 1, x = mx + ix / l * 2.3, y = my + iy / l * 2.3;
+      if (!urban(x, y, 1.2) || KEEP.some(q => inRect(q, x, y, 1))) continue;
+      const [wx, wz] = w(x, y), pt = obb(wx, wz, 1, 0, 0.05, 0.05);
+      if (lots.hits(pt) || roads.hits(pt)) continue;
+      palm(palms, wx, wz, r, 0.85 + r() * 0.4); last = [mx, my];
+    }
   }
 
   // Inseln in der Bucht: Villen mit Pool, Palmen, Golfgrün auf Fisher Island
@@ -611,11 +819,11 @@ export function buildCity() {
     const r = rng(121), P = polys();
     ISLANDS.forEach((isl, n) => {
       const poly = P.islands[n];
-      if (isl.id === 'bkey') { // dicht stehende weiße Wohntürme, dazwischen Palmen
-        for (const [mx, my, h] of [[270, 136, 4.6], [279, 131, 5.4], [287, 138, 4.2], [277, 143, 3.6], [270, 146, 3.0], [284, 146, 3.2]]) {
-          const [x, z] = w(mx, my); slimTower(parts, x, z, 0.5 + r() * 0.12, 0.42 + r() * 0.1, h, r);
+      if (isl.id === 'bkey') { // wenige kräftige weiße Wohntürme, dazwischen Palmen
+        for (const [mx, my, h, ang] of [[272, 134, 3.4, 0.3], [283, 135, 3.9, -0.2], [279, 145, 2.9, 0.5], [270, 145, 2.4, 0.1]]) {
+          const [x, z] = w(mx, my), L = { parts: [], palms: [], trees: [] }; resTower(L.parts, 1.05, 0.95, h, r); placeLocal(city, L, x, z, ang);
         }
-        for (const [mx, my] of [[266, 132], [274, 127], [290, 135], [289, 143], [280, 150], [268, 141], [273, 151]]) { const [x, z] = w(mx, my); palm(palms, x, z, r, 0.8 + r() * 0.3); }
+        for (const [mx, my] of [[266, 132], [275, 127], [290, 135], [289, 143], [284, 151], [266, 140], [273, 151]]) { const [x, z] = w(mx, my); palm(palms, x, z, r, 0.8 + r() * 0.3); }
         return;
       }
       for (let my = -10; my <= 200; my += 4.2) for (let mx = 260; mx <= 340; mx += 4.6) {
@@ -645,9 +853,8 @@ export function buildCity() {
   // Miami Beach: Uferstraße, Art-déco-Hotels, Palmenstrand
   {
     const r = rng(51);
-    for (let y = -92; y < 192; y += 8) { seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2); edges.push({ pts: [[beachAt(y, 0.14), y], [beachAt(y + 8, 0.14), y + 8]], wd: 2.2, major: true }); }
-    seg(303, 243, 318, 238, 2.2); seg(318, 238, 327, 242, 2.2); // Straße auf Key Biscayne bis kurz vor den Leuchtturm
-    edges.push({ pts: [[303, 243], [318, 238], [327, 242]], wd: 2.2 });
+    for (let y = -92; y < 192; y += 8) { const e = { pts: [[beachAt(y, 0.14), y], [beachAt(y + 8, 0.14), y + 8]], wd: 2.2, major: true }; addRoad(e); edges.push(e); }
+    { const e = { pts: [[303, 243], [318, 238], [327, 242]], wd: 2.2, major: false }; addRoad(e); edges.push(e); } // Straße auf Key Biscayne bis kurz vor den Leuchtturm
     for (let y = -76; y < 186; y += 12) {
       const W = beachAt(y, 1) - beachAt(y, 0);
       const fw = Math.min(11, 0.3 * W) / S, fd = (6.5 + r() * 2.5) / S, H = 0.7 + r() * 1.3;
@@ -687,29 +894,15 @@ export function buildCity() {
     }
   }
 
-  // Bordsteine: ein erhöhter Gehweg-Rahmen um jeden bebauten Block (bis an die Straßenkante)
-  const curbs = [];
-  const roadHalf = (x1, y1, x2, y2) => { const m = ROADS.find(([a, b, c, d]) => (a === c ? Math.abs(x1 - a) < 0.1 && Math.abs(x2 - a) < 0.1 && Math.min(y1, y2) >= b - 0.1 && Math.max(y1, y2) <= d + 0.1 : Math.abs(y1 - b) < 0.1 && Math.abs(y2 - b) < 0.1 && Math.min(x1, x2) >= a - 0.1 && Math.max(x1, x2) <= c + 0.1)); return (m ? m[4] : ST) / 2; };
-  for (const [bx, by] of blocks) {
-    const l = bx + roadHalf(bx, by, bx, by + G), rr = bx + G - roadHalf(bx + G, by, bx + G, by + G), t = by + roadHalf(bx, by, bx + G, by), b = by + G - roadHalf(bx, by + G, bx + G, by + G);
-    const k = 0.9; // Breite des Gehwegs (Kartenpunkte)
-    for (const [x0, y0, x1, y1] of [[l, t, rr, t + k], [l, b - k, rr, b], [l, t, l + k, b], [rr - k, t, rr, b]]) { const [a, c] = w(x0, y0), [d, e] = w(x1, y1); curbs.push([(a + d) / 2, (c + e) / 2, d - a, e - c]); }
-  }
   // Markisen und Vordächer, die über eine Fahrbahn ragen würden, entfallen
-  const overStreet = (x, z, hx, hz) => streets.some(([cx, cz, len, wd, ang]) => {
-    const ux = Math.cos(ang), uz = Math.sin(ang), dx = x - cx, dz = z - cz;
-    const ex = Math.abs(ux) * len / 2 + Math.abs(uz) * wd / 2, ez = Math.abs(uz) * len / 2 + Math.abs(ux) * wd / 2;
-    if (Math.abs(dx) > hx + ex || Math.abs(dz) > hz + ez) return false;
-    const a = Math.abs(dx * ux + dz * uz) - (hx * Math.abs(ux) + hz * Math.abs(uz)), b = Math.abs(-dx * uz + dz * ux) - (hx * Math.abs(uz) + hz * Math.abs(ux));
-    return a < len / 2 && b < wd / 2;
-  });
+  const overStreet = (x, z, hx, hz) => lanes.hits(obb(x, z, 1, 0, hx, hz));
   for (let k = parts.length - 1; k >= 0; k--) {
     const p = parts[k]; if (p[0] !== 'aw') continue;
-    const side = Math.abs(Math.sin(p[8] || 0)) > 0.5, hx = (side ? p[6] : p[4]) / 2, hz = (side ? p[4] : p[6]) / 2;
-    if (overStreet(p[1], p[3], hx, hz)) parts.splice(k, 1);
+    const a = p[8] || 0;
+    if (lanes.hits(obb(p[1], p[3], Math.cos(a), -Math.sin(a), p[4] / 2, p[6] / 2))) parts.splice(k, 1);
   }
   const flora = gladesFlora(parts, overStreet, palms);
-  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs, edges, flora };
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, walks, joints, edges, flora };
   return CACHE;
 }
 
@@ -771,12 +964,12 @@ function gladesFlora(parts, overStreet, palms) {
   // Kiefern-Felsland mit Sägepalmen: Übergang zwischen Stadt und Everglades
   const KEEPR = KEEP;
   const pines = [], palmetto = [];
-  const solids = parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy', 'bx'].includes(p[0]) && p[2] <= B0 + 0.04);
+  const solids = parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy', 'bx'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.2, p[6] / 2 + 0.2, p[8] || 0]);
   const clearCity = (x, y) => {
     if (!inMain(x, y) || wet(x, y, 0.5) || trails.some(l => distLine(l, x, y) < 2.4) || KEEPR.some(k => inRect(k, x, y))) return false;
     const [wx, wz] = w(x, y);
     if (overStreet(wx, wz, 0.14, 0.14)) return false;
-    return !solids.some(p => Math.abs(p[1] - wx) < p[4] / 2 + 0.2 && Math.abs(p[3] - wz) < p[6] / 2 + 0.2);
+    return !solids.some(sd => Math.abs(sd[0] - wx) < 2 && Math.abs(sd[1] - wz) < 2 && inSolid(sd, wx, wz));
   };
   for (let k = 0; k < 2600; k++) {
     const y = -100 + r() * 440, e = gladesEdge(y), x = e - 26 + r() * 46, d = x - e; // d < 0: Everglades, d > 0: Stadtseite
@@ -817,7 +1010,7 @@ function gladesFlora(parts, overStreet, palms) {
 /* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
 /** Grundflächen aller Gebäude (Welteinheiten) für Kollisionen: [x, z, halbeBreite, halbeTiefe] */
 export function buildingSolids(city) {
-  const out = city.parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
+  const out = city.parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03, p[8] || 0]);
   const [hx, hz] = w(236, 70); out.push([hx, hz, 0.84, 1.64]); // Police Station (Sockel)
   // Wahrzeichen und besondere Häuser (Welteinheiten, grob)
   const [ax, az] = reservedCenter('home');
@@ -834,25 +1027,37 @@ export function buildingSolids(city) {
   return out;
 }
 
+/** Liegt (x, z) in der (gedrehten) Grundfläche sd = [x, z, halbeBreite, halbeTiefe, drehung]? */
+export const inSolid = ([a, b, hx, hz, ang = 0], x, z, m = 0) => { const dx = x - a, dz = z - b, c = Math.cos(ang), s = Math.sin(ang); return Math.abs(dx * c - dz * s) < hx + m && Math.abs(dx * s + dz * c) < hz + m; };
 /** Straßenlaternen: gleichmäßig an allen Straßen, mit Mindestabstand, nicht in Kreuzungen oder Häusern */
 export function lampSpots(city) {
   const solids = buildingSolids(city), spots = [], cell = new Map();
   const key = (x, z) => Math.floor(x / 1.2) + ',' + Math.floor(z / 1.2);
   const near = (x, z, d) => { const cx = Math.floor(x / 1.2), cz = Math.floor(z / 1.2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of cell.get((cx + i) + ',' + (cz + j)) || []) if (Math.hypot(a - x, b - z) < d) return true; return false; };
   const segs = city.streets.map(([x, z, len, wd, ang]) => ({ x, z, hl: len / 2, hw: wd / 2, c: Math.cos(ang), s: Math.sin(ang) }));
-  const inStreet = (x, z) => segs.some(g => { const dx = x - g.x, dz = z - g.z; return Math.abs(dx * g.c + dz * g.s) <= g.hl + 0.02 && Math.abs(-dx * g.s + dz * g.c) <= g.hw + 0.02; });
-  const inSolid = (x, z) => solids.some(([a, b, hx, hz]) => Math.abs(x - a) < hx + 0.04 && Math.abs(z - b) < hz + 0.04);
-  // Hauptstraßen zuerst (dichter), dann Nebenstraßen
-  const order = [...segs.slice(city.minor), ...segs.slice(0, city.minor)];
-  order.forEach((g, n) => {
-    const major = n < segs.length - city.minor, step = major ? 1.5 : 1.8, gap = major ? 1.2 : 1.4;
-    for (let t = -g.hl + 0.5, k = 0; t <= g.hl - 0.5; t += step, k++) {
-      const side = k % 2 ? 1 : -1, off = g.hw + 0.05;
-      const x = g.x + g.c * t - g.s * off * side, z = g.z + g.s * t + g.c * off * side;
-      if (inStreet(x, z) || inSolid(x, z) || near(x, z, gap) || !urban(x * S + 200, z * S + 150, 0)) continue;
-      spots.push([x, z]); const kk = key(x, z); if (!cell.has(kk)) cell.set(kk, []); cell.get(kk).push([x, z]);
+  const inStreet = (x, z) => (lgrid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(g => { const dx = x - g.x, dz = z - g.z; return Math.abs(dx * g.c + dz * g.s) <= g.hl + g.hw + 0.02 && Math.abs(-dx * g.s + dz * g.c) <= g.hw + 0.02; });
+  const sgrid = new Map();
+  for (const sd of solids) { const R = Math.hypot(sd[2], sd[3]); for (let i = Math.floor(sd[0] - R); i <= Math.floor(sd[0] + R); i++) for (let j = Math.floor(sd[1] - R); j <= Math.floor(sd[1] + R); j++) { const k = i + ',' + j; if (!sgrid.has(k)) sgrid.set(k, []); sgrid.get(k).push(sd); } }
+  const inSol = (x, z) => (sgrid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(sd => inSolid(sd, x, z, 0.04));
+  const lgrid = new Map(); segs.forEach(g => { const R = g.hl + g.hw; for (let i = Math.floor(g.x - R); i <= Math.floor(g.x + R); i++) for (let j = Math.floor(g.z - R); j <= Math.floor(g.z + R); j++) { const k = i + ',' + j; if (!lgrid.has(k)) lgrid.set(k, []); lgrid.get(k).push(g); } });
+  // Hauptstraßen zuerst (dichter), dann Nebenstraßen; entlang jeder Straße abwechselnd links und rechts
+  const order = [...city.edges.filter(e => e.major), ...city.edges.filter(e => !e.major)];
+  for (const e of order) {
+    const P = e.pts.map(p => w(...p)), hw = e.wd / S / 2, step = e.major ? 1.5 : 1.8, gap = e.major ? 1.2 : 1.4;
+    let s0 = 0, next = 0.5, k = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      const [a, b] = P[i], [c, d] = P[i + 1], L = Math.hypot(c - a, d - b); if (L < 1e-4) continue;
+      const ux = (c - a) / L, uz = (d - b) / L;
+      while (next <= s0 + L) {
+        const t = next - s0, side = k++ % 2 ? 1 : -1, off = hw + 0.05;
+        const x = a + ux * t - uz * off * side, z = b + uz * t + ux * off * side;
+        next += step;
+        if (inStreet(x, z) || inSol(x, z) || near(x, z, gap) || !urban(x * S + 200, z * S + 150, 0)) continue;
+        spots.push([x, z]); const kk = key(x, z); if (!cell.has(kk)) cell.set(kk, []); cell.get(kk).push([x, z]);
+      }
+      s0 += L;
     }
-  });
+  }
   return spots;
 }
 
@@ -867,11 +1072,12 @@ export function makeDriveRules(city) {
   // Gebäude in ein Raster sortieren, damit die Prüfung schnell bleibt
   const grid = new Map();
   for (const sd of buildingSolids(city)) {
-    const [x, z, hx, hz] = sd;
-    for (let i = Math.floor(x - hx); i <= Math.floor(x + hx); i++) for (let j = Math.floor(z - hz); j <= Math.floor(z + hz); j++) { const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(sd); }
+    const [x, z] = sd, R = Math.hypot(sd[2], sd[3]);
+    for (let i = Math.floor(x - R); i <= Math.floor(x + R); i++) for (let j = Math.floor(z - R); j <= Math.floor(z + R); j++) { const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(sd); }
   }
-  const blocked = (x, z) => (grid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(([a, b, hx, hz]) => Math.abs(x - a) < hx && Math.abs(z - b) < hz);
-  const onRoad = (x, z) => !blocked(x, z) && ((x >= p0x && x <= p1x && z >= p0z && z <= p1z) || segs.some(g => {
+  const blocked = (x, z) => (grid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(sd => inSolid(sd, x, z));
+  const rgrid = new Map(); segs.forEach(g => { const R = g.hl + g.hw; for (let i = Math.floor(g.x - R); i <= Math.floor(g.x + R); i++) for (let j = Math.floor(g.z - R); j <= Math.floor(g.z + R); j++) { const k = i + ',' + j; if (!rgrid.has(k)) rgrid.set(k, []); rgrid.get(k).push(g); } });
+  const onRoad = (x, z) => !blocked(x, z) && ((x >= p0x && x <= p1x && z >= p0z && z <= p1z) || (rgrid.get(Math.floor(x) + ',' + Math.floor(z)) || []).some(g => {
     const dx = x - g.x, dz = z - g.z;
     return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;
   }));
@@ -896,18 +1102,75 @@ export function makeDriveRules(city) {
 /** Küstenlinien (Kartenpunkte) für Steine am Ufer */
 export const coastPolys = () => { const p = polys(); return [p.main, p.beach, p.key, ...p.islands]; };
 
-/** Kreuzungen zweier Hauptstraßen: [x, z, halbe Breite in x, halbe Breite in z] (Weltkoordinaten) */
-export function majorCrossings() {
+/** Knoten des Straßennetzes mit ihren Kanten (Weltkoordinaten): [{ x, z, out: [{ ux, uz, hw, major }] }] */
+function junctions(city) {
+  const map = new Map(), key = (x, y) => Math.round(x * 2) + ',' + Math.round(y * 2);
+  for (const e of city.edges) {
+    const n = e.pts.length;
+    for (const [p, q] of [[e.pts[0], e.pts[1]], [e.pts[n - 1], e.pts[n - 2]]]) {
+      const k = key(...p); if (!map.has(k)) map.set(k, { p, out: [] });
+      const [x, z] = w(...p), [x2, z2] = w(...q), L = Math.hypot(x2 - x, z2 - z) || 1;
+      map.get(k).out.push({ ux: (x2 - x) / L, uz: (z2 - z) / L, hw: e.wd / S / 2, major: !!e.major, len: L });
+    }
+  }
+  return [...map.values()].map(j => { const [x, z] = w(...j.p); return { x, z, out: j.out }; });
+}
+/** Ampeln an Kreuzungen mit einer Hauptstraße: je Zufahrt rechts am Straßenrand [x, z] */
+export function trafficLights(city) {
   const out = [];
-  for (let i = 0; i < ROADS.length; i++) for (let j = i + 1; j < ROADS.length; j++) {
-    const a = ROADS[i], b = ROADS[j];
-    const va = a[0] === a[2], vb = b[0] === b[2];
-    if (va === vb) continue;
-    const [v, h] = va ? [a, b] : [b, a];
-    const x = v[0], y = h[1];
-    if (y < Math.min(v[1], v[3]) || y > Math.max(v[1], v[3]) || x < Math.min(h[0], h[2]) || x > Math.max(h[0], h[2])) continue;
-    const [wx, wz] = w(x, y);
-    out.push([wx, wz, v[4] / 16, h[4] / 16]);
+  for (const j of junctions(city)) {
+    if (j.out.length < 3 || j.out.filter(o => o.major).length < 3) continue;
+    const reach = Math.max(...j.out.map(o => o.hw));
+    for (const o of j.out) if (o.major) out.push([j.x + o.ux * (reach + 0.08) + o.uz * (o.hw + 0.07), j.z + o.uz * (reach + 0.08) - o.ux * (o.hw + 0.07)]);
+  }
+  return out;
+}
+/** Mittelstreifen der Hauptstraßen und Zebrastreifen an deren Kreuzungen: { dashes, zebra } je [x, z, länge, breite, winkel] */
+export function roadMarks(city) {
+  const dashes = [], zebra = [];
+  const J = junctions(city), near = new Map();
+  for (const j of J) if (j.out.length >= 3) near.set(Math.round(j.x * 4) + ',' + Math.round(j.z * 4), Math.max(...j.out.map(o => o.hw)));
+  const clear = (x, z) => near.get(Math.round(x * 4) + ',' + Math.round(z * 4));
+  for (const e of city.edges) {
+    if (!e.major) continue;
+    const P = e.pts.map(p => w(...p)), n = P.length;
+    const r0 = clear(...P[0]) || 0, r1 = clear(...P[n - 1]) || 0;
+    let s = 0; const total = P.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0);
+    for (let k = 0; k < n - 1; k++) {
+      const [a, b] = P[k], [c, d] = P[k + 1], L = Math.hypot(c - a, d - b); if (L < 1e-4) continue;
+      const ux = (c - a) / L, uz = (d - b) / L, ang = Math.atan2(uz, ux);
+      for (let t = (0.32 - (s % 0.32)) % 0.32; t < L; t += 0.32) { const g = s + t; if (g > r0 + 0.25 && g < total - r1 - 0.25) dashes.push([a + ux * t, b + uz * t, 0.16, 0.022, ang]); }
+      s += L;
+    }
+  }
+  for (const j of J) {
+    if (j.out.length < 3 || !j.out.some(o => o.major)) continue;
+    const reach = Math.max(...j.out.map(o => o.hw));
+    for (const o of j.out) {
+      if (o.len < reach + 0.3) continue;
+      const cx = j.x + o.ux * (reach + 0.12), cz = j.z + o.uz * (reach + 0.12), ang = Math.atan2(o.uz, o.ux);
+      for (let k = -3; k <= 3; k++) { const q = (k / 3) * (o.hw - 0.04); zebra.push([cx - o.uz * q, cz + o.ux * q, 0.12, 0.03, ang]); }
+    }
+  }
+  return { dashes, zebra };
+}
+/** Bushaltestellen an den Hauptstraßen: [x, z, winkel] */
+export function busStops(city) {
+  const out = [], solids = buildingSolids(city);
+  let s = 3;
+  for (const e of city.edges) {
+    if (!e.major || e.pts.length < 2) continue;
+    const P = e.pts.map(p => w(...p)), hw = e.wd / S / 2;
+    for (let k = 0; k < P.length - 1; k++) {
+      const [a, b] = P[k], [c, d] = P[k + 1], L = Math.hypot(c - a, d - b); if (L < 1e-4) continue;
+      const ux = (c - a) / L, uz = (d - b) / L;
+      for (let t = 0; t < L; t += 0.2) {
+        s += 0.2; if (s < 7) continue;
+        const x = a + ux * t - uz * (hw + 0.2), z = b + uz * t + ux * (hw + 0.2);
+        if (solids.some(sd => Math.abs(sd[0] - x) < 1.5 && Math.abs(sd[1] - z) < 1.5 && inSolid(sd, x, z, 0.16))) continue;
+        out.push([x, z, -Math.atan2(uz, ux)]); s = 0;
+      }
+    }
   }
   return out;
 }

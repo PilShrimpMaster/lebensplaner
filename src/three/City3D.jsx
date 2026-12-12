@@ -6,7 +6,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, HUT, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
-import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, coastRuns, roadGraph, docks } from './cityplan.js';
+import { buildCity, LEAF, makeDriveRules, coastPolys, trafficLights, roadMarks, busStops, lampSpots, beachRuns, coastRuns, roadGraph, docks } from './cityplan.js';
 import { Glades } from './nature.jsx';
 import { Miami } from './miami.jsx';
 
@@ -25,12 +25,12 @@ function shapeFrom(points) {
 }
 
 const SURF_CACHE = {};
-const EARTH = new THREE.MeshStandardMaterial({ color: '#c97a45', roughness: 1, flatShading: true });
+const EARTH = new THREE.MeshStandardMaterial({ color: '#cdbf9f', roughness: 1, flatShading: true });
 const surf = (kind, color) => SURF_CACHE[kind + color] || (SURF_CACHE[kind + color] = surfaceMaterial(kind, { color }));
 const CONCRETE = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.95, flatShading: true });
 function Land({ points, color, height = 0.5, y = 0, kind = 'sand', side = EARTH, bevel = true }) {
   const geo = useMemo(() => {
-    const g = new THREE.ExtrudeGeometry(shapeFrom(points), bevel ? { depth: height, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 24 } : { depth: height, bevelEnabled: false, curveSegments: 4 });
+    const g = new THREE.ExtrudeGeometry(shapeFrom(points), bevel ? { depth: height, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 24 } : { depth: height, bevelEnabled: false, curveSegments: 24 });
     g.rotateX(-Math.PI / 2);
     return g;
   }, [points, height, bevel]);
@@ -128,56 +128,40 @@ function Trees({ data, shadow }) {
   );
 }
 
-/** Zebrastreifen und Mittelmarkierungen der Hauptstraßen */
-function roadMarks() {
-  const dashes = [], zebra = [];
-  const majors = ROADS.map(([x1, y1, x2, y2, wd]) => ({ a: w(x1, y1), b: w(x2, y2), wd: wd / 8 }));
-  for (const r of majors) {
-    const len = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]), ux = (r.b[0] - r.a[0]) / len, uz = (r.b[1] - r.a[1]) / len, ang = Math.atan2(uz, ux);
-    for (let t = 0.3; t < len - 0.2; t += 0.32) dashes.push([r.a[0] + ux * t, r.a[1] + uz * t, 0.16, 0.022, ang]);
-    // Kreuzungen mit anderen Hauptstraßen: Zebrastreifen auf beiden Seiten
-    for (const o of majors) {
-      if (o === r) continue;
-      const den = ux * (o.b[1] - o.a[1]) - uz * (o.b[0] - o.a[0]); if (Math.abs(den) < 1e-6) continue;
-      const t = ((o.a[0] - r.a[0]) * (o.b[1] - o.a[1]) - (o.a[1] - r.a[1]) * (o.b[0] - o.a[0])) / den;
-      const ol = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
-      const px = r.a[0] + ux * t, pz = r.a[1] + uz * t;
-      const u = ((px - o.a[0]) * (o.b[0] - o.a[0]) + (pz - o.a[1]) * (o.b[1] - o.a[1])) / (ol * ol);
-      if (t < 0 || t > len || u < -0.01 || u > 1.01) continue;
-      for (const sd of [-1, 1]) {
-        const tt = t + sd * (o.wd / 2 + 0.12); if (tt < 0 || tt > len) continue;
-        for (let k = -3; k <= 3; k++) { const q = (k / 3) * (r.wd / 2 - 0.04); dashes.push([r.a[0] + ux * tt - uz * q, r.a[1] + uz * tt + ux * q, 0.12, 0.03, ang, 'z']); }
-      }
-    }
-  }
-  return { dashes: dashes.filter(d => !d[5]), zebra: dashes.filter(d => d[5]) };
-}
-
-function Streets({ streets, minor, parks, curbs }) {
+function Streets({ city }) {
   const g = geos();
+  const disc = useMemo(() => { const d = new THREE.CircleGeometry(1, 14); d.rotateX(-Math.PI / 2); return d; }, []);
   const mats = useMemo(() => ({
-    minor: surfaceMaterial('asphalt', { color: '#5d606b', polygonOffset: true, polygonOffsetFactor: -1 }),
-    major: surfaceMaterial('asphalt', { color: '#4b4e59', polygonOffset: true, polygonOffsetFactor: -2 }),
-    curb: new THREE.MeshStandardMaterial({ color: '#d9d6de', roughness: 0.9 }),
-    line: new THREE.MeshBasicMaterial({ color: '#f4f4f4', polygonOffset: true, polygonOffsetFactor: -3 }),
-    zebra: new THREE.MeshBasicMaterial({ color: '#f1f1f1', polygonOffset: true, polygonOffsetFactor: -3 }),
-    park: surfaceMaterial('grass', { color: '#6fbf73' }),
+    minor: surfaceMaterial('asphalt', { color: '#5d606b', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    major: surfaceMaterial('asphalt', { color: '#4b4e59', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    walk: surfaceMaterial('paving', { color: '#d9d6de', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    line: new THREE.MeshBasicMaterial({ color: '#f4f4f4', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    park: surfaceMaterial('grass', { color: '#6fbf73', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   }), []);
-  const lists = useMemo(() => ({ minor: streets.slice(0, minor), major: streets.slice(minor), marks: roadMarks() }), [streets, minor]);
-  const setSeg = useMemo(() => (y, extra = 0) => ([x, z, len, wd, ang]) => { tmp.position.set(x, y, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len + extra * 0.5, 1, wd + extra); tmpColor.set('#ffffff'); }, []);
-  const setCurb = useMemo(() => ([x, z, sx, sz]) => { tmp.position.set(x, 0.64, z); tmp.rotation.set(0, 0, 0); tmp.quaternion.identity(); tmp.scale.set(sx, 0.033, sz); tmpColor.set('#ffffff'); }, []);
-  const setMark = useMemo(() => ([x, z, len, wd, ang]) => { tmp.position.set(x, 0.6605, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len, 1, wd); tmpColor.set('#ffffff'); }, []);
-  const setZebra = useMemo(() => ([x, z, len, wd, ang]) => { tmp.position.set(x, 0.6605, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len, 1, wd); tmpColor.set('#ffffff'); }, []);
-  const setPark = useMemo(() => ([x, z, s]) => { tmp.position.set(x, 0.654, z); tmp.rotation.set(0, 0, 0); tmp.quaternion.identity(); tmp.scale.set(s, 1, s); tmpColor.set('#ffffff'); }, []);
-  const yMinor = useMemo(() => setSeg(0.656), [setSeg]), yMajor = useMemo(() => setSeg(0.658), [setSeg]);
+  const lists = useMemo(() => {
+    const st = city.streets, walks = city.walks;
+    return {
+      minor: st.slice(0, city.minor), major: st.slice(city.minor),
+      jMinor: city.joints.filter(j => !j[3]), jMajor: city.joints.filter(j => j[3]),
+      walkSeg: walks.filter(w2 => !w2[5]), walkDisc: walks.filter(w2 => w2[5]),
+      marks: roadMarks(city),
+    };
+  }, [city]);
+  const setSeg = useMemo(() => y => ([x, z, len, wd, ang]) => { tmp.position.set(x, y, z); tmp.rotation.set(0, -ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(len, 1, wd); tmpColor.set('#ffffff'); }, []);
+  const setDisc = useMemo(() => y => ([x, z, r]) => { tmp.position.set(x, y, z); tmp.quaternion.identity(); tmp.scale.set(r, 1, r); tmpColor.set('#ffffff'); }, []);
+  const setWalkDisc = useMemo(() => ([x, z, , wd]) => { tmp.position.set(x, 0.6525, z); tmp.quaternion.identity(); tmp.scale.set(wd / 2, 1, wd / 2); tmpColor.set('#ffffff'); }, []);
+  const setPark = useMemo(() => ([x, z, sx, sz, ang]) => { tmp.position.set(x, 0.654, z); tmp.rotation.set(0, ang, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(sx, 1, sz); tmpColor.set('#ffffff'); }, []);
   return (
     <>
-      <Instances items={curbs} geometry={g.box} material={mats.curb} set={setCurb} shadow />
-      <Instances items={lists.minor} geometry={g.flat} material={mats.minor} set={yMinor} />
-      <Instances items={lists.major} geometry={g.flat} material={mats.major} set={yMajor} />
-      <Instances items={lists.marks.dashes} geometry={g.flat} material={mats.line} set={setMark} />
-      <Instances items={lists.marks.zebra} geometry={g.flat} material={mats.zebra} set={setZebra} />
-      <Instances items={parks} geometry={g.flat} material={mats.park} set={setPark} />
+      <Instances items={lists.walkSeg} geometry={g.flat} material={mats.walk} set={setSeg(0.6525)} />
+      <Instances items={lists.walkDisc} geometry={disc} material={mats.walk} set={setWalkDisc} />
+      <Instances items={lists.minor} geometry={g.flat} material={mats.minor} set={setSeg(0.656)} />
+      <Instances items={lists.jMinor} geometry={disc} material={mats.minor} set={setDisc(0.656)} />
+      <Instances items={lists.major} geometry={g.flat} material={mats.major} set={setSeg(0.658)} />
+      <Instances items={lists.jMajor} geometry={disc} material={mats.major} set={setDisc(0.658)} />
+      <Instances items={lists.marks.dashes} geometry={g.flat} material={mats.line} set={setSeg(0.6605)} />
+      <Instances items={lists.marks.zebra} geometry={g.flat} material={mats.line} set={setSeg(0.6605)} />
+      <Instances items={city.parks} geometry={g.flat} material={mats.park} set={setPark} />
     </>
   );
 }
@@ -310,15 +294,13 @@ function Props() {
   const g = geos();
   const d = useMemo(() => {
     const lights = [], benches = [], hydrants = [], stops = [];
-    for (const [x, z, hx, hz] of majorCrossings()) for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) lights.push([x + sx * (hx + 0.06), z + sz * (hz + 0.06)]);
+    const city = buildCity();
+    lights.push(...trafficLights(city));
     lampSpots(buildCity()).forEach(([x, z], i) => {
       if (i % 4 === 1) benches.push([x + 0.12, z, (i * 1.7) % Math.PI]);
       if (i % 6 === 3) hydrants.push([x - 0.1, z + 0.05]);
     });
-    for (const [x1, y1, x2, y2, wd] of ROADS) {
-      const [a, b] = w(x1, y1), [c, e] = w(x2, y2), len = Math.hypot(c - a, e - b), ux = (c - a) / len, uz = (e - b) / len;
-      for (let t = 2.5; t < len - 1; t += 7) stops.push([a + ux * t - uz * (wd / 16 + 0.2), b + uz * t + ux * (wd / 16 + 0.2), -Math.atan2(uz, ux)]);
-    }
+    stops.push(...busStops(city));
     return { lights, benches, hydrants, stops };
   }, []);
   const mats = useMemo(() => ({
@@ -961,16 +943,16 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <directionalLight position={sun} intensity={m.sunIntensity} color={m.sun} castShadow={quality === 'high'}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={36} shadow-camera-bottom={-36} shadow-bias={-0.0004} shadow-normalBias={0.02} />
       <Water key={lite ? 'lite' : 'full'} color={m.water} night={m.night} onClick={() => onSelect(null)} lite={lite} />
-      <Land points={LAND.mainland} color="#ffffff" kind="land" />
-      {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : i.id === 'bkey' ? '#c9c4b8' : '#a7d86f'} kind={i.id === 'bkey' ? 'paving' : 'grass'} />)}
+      <Land points={LAND.mainland} color="#ffffff" kind="land" height={0.65} bevel={false} />
+      {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : i.id === 'bkey' ? '#c9c4b8' : '#a7d86f'} kind={i.id === 'bkey' ? 'paving' : 'grass'} height={0.65} bevel={false} />)}
       <Glades mangroves={city.mangroves} shadow={shadow} lite={lite} />
-      <Land points={LAND.beach} color="#f1dca6" />
-      <Land points={LAND.key} color="#eedaa6" />
+      <Land points={LAND.beach} color="#f1dca6" height={0.65} bevel={false} />
+      <Land points={LAND.key} color="#eedaa6" height={0.65} bevel={false} />
       <BeachSlopes />
       <CoastSlopes />
       <Land points={LAND.port} color="#b9b6ae" kind="paving" height={0.48} y={0.2} side={CONCRETE} bevel={false} />
       {BRIDGES.map((b, i) => <Bridge key={i} {...b} />)}
-      <Streets streets={city.streets} minor={city.minor} parks={city.parks} curbs={city.curbs} />
+      <Streets city={city} />
       <Props />
       <CoastRocks />
       <Buildings parts={city.parts} night={m.night} shadow={shadow} />
