@@ -902,11 +902,11 @@ export function buildCity() {
     if (lanes.hits(obb(p[1], p[3], Math.cos(a), -Math.sin(a), p[4] / 2, p[6] / 2))) parts.splice(k, 1);
   }
   const flora = gladesFlora(parts, overStreet, palms);
-  // Bodendetails im Low-Poly-Stil: Grasbüschel, Felsen und runde Büsche auf freien Wiesen der Stadt
-  const tufts = [], rocks = [], bushes = [];
+  // Bodendetails im Low-Poly-Stil: Felsen und runde Büsche auf freien Wiesen der Stadt
+  const rocks = [], bushes = [];
   {
     const r = rng(9090);
-    for (let k = 0; k < 70000 && tufts.length < 9000; k++) {
+    for (let k = 0; k < 24000; k++) {
       const mx = 104 + r() * 150, my = -84 + r() * 410;
       if (!urban(mx, my, 0.6) || KEEP.some(q => inRect(q, mx, my, 0.3))) continue;
       const [x, z] = w(mx, my), pt = obb(x, z, 1, 0, 0.05, 0.05);
@@ -914,10 +914,9 @@ export function buildCity() {
       const q = r();
       if (q < 0.012) rocks.push([x, z, 0.05 + r() * 0.09, r() * Math.PI * 2, pick(r, ['#8d8a93', '#7f7c86', '#9b97a0', '#87837c'])]);
       else if (q < 0.06) bushes.push([x, z, 0.07 + r() * 0.07, pick(r, ['#4f7d34', '#5b8a3a', '#46702f', '#628f3e'])]);
-      else tufts.push([x, z, 0.05 + r() * 0.05, r() * Math.PI * 2]);
     }
   }
-  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, walks, joints, edges, flora, tufts, rocks, bushes };
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, walks, joints, edges, flora, rocks, bushes };
   return CACHE;
 }
 
