@@ -348,6 +348,12 @@ body:has(.app.world) { overflow: hidden; }
 .app.world .drive-exit { display: none; }
 .app.world .drive-near { top: calc(62px + env(safe-area-inset-top)); right: 12px; }
 .app.world .pads { bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) {
+  .win { left: 0; right: 0; margin: 0 auto; width: min(920px, 86vw); top: calc(64px + env(safe-area-inset-top)); bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .win-place { width: min(680px, 86vw); top: 12vh; bottom: auto; max-height: 74vh; }
+  .win-place .win-body { min-height: 0; }
+  .win-body { padding: 8px 28px 28px; }
+}
 @media (max-width: 700px) {
   .win { left: 8px; right: 8px; width: auto; top: 30vh; bottom: calc(80px + env(safe-area-inset-bottom)); border-radius: 18px; }
   .win-place { top: 46vh; }

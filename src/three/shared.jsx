@@ -52,7 +52,10 @@ export function windowMaterial(dens) {
           float win = step(0.24, fx) * step(fx, 0.76) * step(0.3, f.y) * step(f.y, 0.78) * side * step(0.5, cell.y);
           vec2 hid = vec2(floor(dot(vWPos.xz, vec2(-n2.y, n2.x)) * max(uDens.x, 3.0)), id.y);
           float h = fract(sin(dot(vec3(hid, floor(dot(vWPos.xz, n2) * 4.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.52, 0.68), win * 0.8);
+          // Low-Poly-Fenster: dunkles Glas mit hellem Rahmen
+          float frame = step(0.17, fx) * step(fx, 0.83) * step(0.23, f.y) * step(f.y, 0.85) * side * step(0.5, cell.y) - win;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97), max(frame, 0.0) * 0.75);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.33, 0.47) + 0.12 * step(0.62, f.y + 0.2 * f.x), win * 0.92);
           vec3 wc = mix(vec3(1.0, 0.78, 0.45), vec3(0.62, 0.9, 1.0), step(0.82, h));
           totalEmissiveRadiance += wc * win * step(0.4, h) * uNight * 1.4;
         }`);
@@ -91,6 +94,7 @@ const SURF = {
     diffuseColor.rgb *= 0.88 + 0.16 * n + 0.1 * (g - 0.5);`,
   paving: `vec2 t = fract(P * 9.0); float j = step(0.08, t.x) * step(0.08, t.y);
     diffuseColor.rgb *= (0.86 + 0.14 * j) * (0.94 + 0.08 * pHash(floor(P * 9.0)));`,
+  stripes: `float st = step(0.5, fract((P.x + P.y) * 9.0)); diffuseColor.rgb = mix(vec3(0.98), diffuseColor.rgb, st);`,
   water: `float n = pFbm(P * 0.35 + vec2(uTime * 0.03, uTime * 0.02));
     float s = smoothstep(0.6, 0.78, pFbm(P * 1.8 + vec2(-uTime * 0.12, uTime * 0.05)));
     diffuseColor.rgb = diffuseColor.rgb * (0.82 + 0.3 * n) + vec3(0.32, 0.4, 0.45) * s * 0.55;`,

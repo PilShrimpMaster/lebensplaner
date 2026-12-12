@@ -90,8 +90,8 @@ const TERRA = ['#c8553d', '#b5523b', '#d2693c', '#a84a32'];
 const HOUSE = ['#f5ede0', '#e8dccb', '#f2e3d5', '#dfe7ef', '#fde68a', '#bae6fd', '#fbcfe8', '#ffffff'];
 const ROOF = ['#6b7280', '#475569', '#8b5e3c', '#c8553d', '#2f6f73', '#94a3b8'];
 const NEON = ['#ff3d8b', '#35e0ff', '#b46cff', '#ffe066'];
-export const LEAF = ['#2fa36b', '#3fb37a', '#28935c', '#4cbf6b'];
-const TREE = ['#3f8f4e', '#4f9d4a', '#2f7d45', '#5aa84f', '#6bb35a', '#3c8a5a'];
+export const LEAF = ['#3fae5a', '#52bf63', '#2f9e50', '#63c96b'];
+const TREE = ['#58b947', '#6cc24a', '#4caf50', '#7ccf5a', '#3e9e45', '#8bd35f'];
 const MANGROVE = ['#2d5e3e', '#30663f', '#284f36'];
 
 const B0 = 0.6; // Unterkante der Gebäude (Land-Oberkante ≈ 0.65)
@@ -118,7 +118,7 @@ function tower(P, x, z, fw, fd, H, r) {
     P.push(['tw', x, B0, z, fw, hb, fd, pick(r, TOWER)], ['tw', x, B0 + hb, z, fw * 0.66, H - hb, fd * 0.66, col]);
     top = B0 + H; tw = fw * 0.66; td = fd * 0.66;
   } else {
-    P.push(['tw', x, B0, z, fw, H, fd, col], ['bx', x, B0 + H, z, fw * 0.55, 0.2, fd * 0.55, '#6b7280']);
+    P.push(['tw', x, B0, z, fw, H, fd, col]); flatRoof(P, x, B0 + H, z, fw, fd, r, '#e5e7eb'); P.push(['bx', x, B0 + H, z, fw * 0.4, 0.2, fd * 0.4, '#cbd5e1']);
     top = B0 + H; tw = fw; td = fd;
   }
   if (tw && r() < 0.45) P.push(['neon', x, top - 0.14, z, tw + 0.04, 0.07, td + 0.04, pick(r, NEON)]);
@@ -128,18 +128,28 @@ function tower(P, x, z, fw, fd, H, r) {
 function midrise(P, x, z, fw, fd, r) {
   const H = 0.8 + Math.pow(r(), 1.3) * 2;
   P.push(['tw', x, B0, z, fw, H, fd, pick(r, r() < 0.6 ? PASTEL : TOWER)]);
-  P.push(['bx', x, B0 + H, z, fw + 0.03, 0.05, fd + 0.03, '#f8fafc']);
-  if (r() < 0.6) P.push(['bx', x + (r() - 0.5) * fw * 0.4, B0 + H, z + (r() - 0.5) * fd * 0.4, fw * 0.25, 0.14, fd * 0.25, '#9ca3af']);
+  const rim = flatRoof(P, x, B0 + H, z, fw, fd, r);
+  if (rim !== '#f8fafc') P.push(['bx', x, B0 + 0.3, z, fw + 0.012, 0.035, fd + 0.012, rim]); // Farbstreifen über dem Erdgeschoss
+  if (r() < 0.5) { const s = r() < 0.5 ? 1 : -1; P.push(['aw', x, B0 + 0.2, z + s * (fd / 2 + 0.04), fw * 0.8, 0.035, 0.09, pick(r, AWNING)]); }
 }
 
 function rowHouse(P, x, z, fw, fd, r) {
   const H = 0.36 + r() * 0.42;
   P.push(['hw', x, B0, z, fw, H, fd, pick(r, HAVANA)]);
-  P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#fff7ed']);
-  if (r() < 0.45) { // Markise an einer Seite
+  flatRoof(P, x, B0 + H, z, fw, fd, r, '#fff7ed');
+  if (r() < 0.6) { // gestreifte Markise an einer Seite
     const s = r() < 0.5 ? 1 : -1, ax = r() < 0.5;
-    P.push(['bx', ax ? x + s * (fw / 2 + 0.03) : x, B0 + 0.2, ax ? z : z + s * (fd / 2 + 0.03), ax ? 0.07 : fw * 0.8, 0.04, ax ? fd * 0.8 : 0.07, pick(r, AWNING)]);
+    P.push(['aw', ax ? x + s * (fw / 2 + 0.03) : x, B0 + 0.2, ax ? z : z + s * (fd / 2 + 0.03), ax ? 0.07 : fw * 0.8, 0.04, ax ? fd * 0.8 : 0.07, pick(r, AWNING)]);
   }
+}
+
+/** Flachdach im Low-Poly-Stil: farbige Dachkante, vertieftes Dach, Klimageräte */
+const TRIM = ['#e5484d', '#3b82f6', '#14b8a6', '#f59e0b', '#f8fafc', '#8b5cf6'];
+function flatRoof(P, x, top, z, fw, fd, r, rim = pick(r, TRIM)) {
+  P.push(['bx', x, top, z, fw + 0.04, 0.06, fd + 0.04, rim], ['bx', x, top + 0.005, z, fw - 0.03, 0.045, fd - 0.03, '#a8adb6']);
+  const n = r() < 0.75 ? 1 + Math.floor(r() * 2) : 0;
+  for (let k = 0; k < n; k++) P.push(['bx', x + (r() - 0.5) * fw * 0.5, top + 0.05, z + (r() - 0.5) * fd * 0.5, 0.1 + r() * 0.05, 0.06, 0.08, '#dfe3e8']);
+  return rim;
 }
 
 /** Haus mit Dach; ridgeX = First entlang x */
@@ -148,7 +158,7 @@ function house(P, x, z, fw, fd, H, wall, roof, kind, ridgeX) {
   const rh = Math.min(fw, fd) * 0.55;
   if (kind === 'hip') P.push(['hip', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
   else if (kind === 'gab') P.push(ridgeX ? ['gab', x, B0 + H, z, fd + 0.08, rh, fw + 0.08, roof, Math.PI / 2] : ['gab', x, B0 + H, z, fw + 0.08, rh, fd + 0.08, roof]);
-  else P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#f1f5f9']);
+  else P.push(['bx', x, B0 + H, z, fw + 0.04, 0.05, fd + 0.04, '#f1f5f9'], ['bx', x + fw * 0.2, B0 + H + 0.05, z, 0.1, 0.05, 0.08, '#dfe3e8']);
 }
 
 /* ---------- Bäume ----------
@@ -181,7 +191,7 @@ const CURVE_LINES = CURVES.map(c => ({ ...c, line: outline(c.pts, 10) }));
 /** Baut den ganzen Stadtplan einmal (deterministisch) */
 export function buildCity() {
   if (CACHE) return CACHE;
-  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], built = new Set();
+  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], blocks = [], built = new Set();
   const seg = (x1, y1, x2, y2, width) => {
     const [a, b] = w(x1, y1), [c, d] = w(x2, y2);
     const len = Math.hypot(c - a, d - b);
@@ -229,6 +239,7 @@ export function buildCity() {
       continue;
     }
     built.add(i + ',' + j);
+    blocks.push([bx, by]);
     const [X, Z] = w(cx, cy);
     const I = (G - 2 * INSET) / S; // Innenmaß des Blocks in Welteinheiten (1.3)
     const d = district(cx, cy);
@@ -278,7 +289,7 @@ export function buildCity() {
       const wall = pick(r, VILLA), roof = pick(r, TERRA);
       const [mx, mz] = P(-0.18, -0.15); house(parts, mx, mz, 0.7, 0.5, 0.4 + r() * 0.08, wall, roof, 'hip');
       if (r() < 0.7) { const [wx, wz] = P(0.06, 0.18); house(parts, wx, wz, 0.3, 0.42, 0.34, wall, roof, 'hip'); }
-      if (r() < 0.6) { const [px, pz] = P(0.42, -0.38); parts.push(['bx', px, B0, pz, 0.28, 0.07, 0.2, '#4fd1e8']); }
+      if (r() < 0.6) { const [px, pz] = P(0.42, -0.38); parts.push(['bx', px, B0, pz, 0.28, 0.085, 0.2, '#4fd1e8']); }
       const [t1x, t1z] = P(0.45, 0.45); tree(trees, t1x, t1z, r, 0.2 + r() * 0.06);
       const [t2x, t2z] = P(-0.45, 0.42); r() < 0.5 ? palm(palms, t2x, t2z, r) : tree(trees, t2x, t2z, r, 0.18);
       if (r() < 0.5) { const [t3x, t3z] = P(0.45, 0.02); tree(trees, t3x, t3z, r, 0.15); }
@@ -301,7 +312,7 @@ export function buildCity() {
         const g = r();
         if (g < (grove ? 0.55 : 0.4)) tree(trees, gx, gz, r, 0.16 + r() * 0.08);
         else if (g < (grove ? 0.9 : 0.62)) palm(palms, gx, gz, r, 0.7 + r() * 0.3);
-        else if (g < (grove ? 1 : 0.8)) parts.push(['bx', gx, B0, gz, alongX ? 0.22 : 0.3, 0.07, alongX ? 0.3 : 0.22, '#4fd1e8']);
+        else if (g < (grove ? 1 : 0.8)) parts.push(['bx', gx, B0, gz, alongX ? 0.22 : 0.3, 0.085, alongX ? 0.3 : 0.22, '#4fd1e8']);
       }
     }
   }
@@ -392,7 +403,15 @@ export function buildCity() {
     }
   }
 
-  CACHE = { parts, palms, trees, streets, minor, parks, mangroves };
+  // Bordsteine: ein erhöhter Gehweg-Rahmen um jeden bebauten Block (bis an die Straßenkante)
+  const curbs = [];
+  const roadHalf = (x1, y1, x2, y2) => { const m = ROADS.find(([a, b, c, d]) => (a === c ? Math.abs(x1 - a) < 0.1 && Math.abs(x2 - a) < 0.1 && Math.min(y1, y2) >= b - 0.1 && Math.max(y1, y2) <= d + 0.1 : Math.abs(y1 - b) < 0.1 && Math.abs(y2 - b) < 0.1 && Math.min(x1, x2) >= a - 0.1 && Math.max(x1, x2) <= c + 0.1)); return (m ? m[4] : ST) / 2; };
+  for (const [bx, by] of blocks) {
+    const l = bx + roadHalf(bx, by, bx, by + G), rr = bx + G - roadHalf(bx + G, by, bx + G, by + G), t = by + roadHalf(bx, by, bx + G, by), b = by + G - roadHalf(bx, by + G, bx + G, by + G);
+    const k = 0.9; // Breite des Gehwegs (Kartenpunkte)
+    for (const [x0, y0, x1, y1] of [[l, t, rr, t + k], [l, b - k, rr, b], [l, t, l + k, b], [rr - k, t, rr, b]]) { const [a, c] = w(x0, y0), [d, e] = w(x1, y1); curbs.push([(a + d) / 2, (c + e) / 2, d - a, e - c]); }
+  }
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs };
   return CACHE;
 }
 
@@ -468,4 +487,23 @@ export function makeDriveRules(city) {
       .every(([f, q]) => ok(x + c * f - s * q, z + s * f + c * q));
   };
   return { onRoad, onWater, onBridge, onLand, groundY, blocked, fits };
+}
+
+/** Küstenlinien (Kartenpunkte) für Steine am Ufer */
+export const coastPolys = () => { const p = polys(); return [p.main, p.beach, p.key, ...p.islands]; };
+
+/** Kreuzungen zweier Hauptstraßen: [x, z, halbe Breite in x, halbe Breite in z] (Weltkoordinaten) */
+export function majorCrossings() {
+  const out = [];
+  for (let i = 0; i < ROADS.length; i++) for (let j = i + 1; j < ROADS.length; j++) {
+    const a = ROADS[i], b = ROADS[j];
+    const va = a[0] === a[2], vb = b[0] === b[2];
+    if (va === vb) continue;
+    const [v, h] = va ? [a, b] : [b, a];
+    const x = v[0], y = h[1];
+    if (y < Math.min(v[1], v[3]) || y > Math.max(v[1], v[3]) || x < Math.min(h[0], h[2]) || x > Math.max(h[0], h[2])) continue;
+    const [wx, wz] = w(x, y);
+    out.push([wx, wz, v[4] / 16, h[4] / 16]);
+  }
+  return out;
 }
