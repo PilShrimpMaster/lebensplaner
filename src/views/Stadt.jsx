@@ -1,22 +1,20 @@
-import { useMemo, useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
-import { Icon, Bar } from '../components/ui.jsx';
+import { useMemo, useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { Icon } from '../components/ui.jsx';
 import CaseCard from '../components/CaseCard.jsx';
 import { PLACES, AREAS } from '../logic/world.js';
 import { summarize, isDue, isOverdue, briefingOrder } from '../logic/game.js';
 import { timeOfDay } from '../logic/voice.js';
 import { neglect, hasWebGL, w } from '../three/world3d.js';
-import { saveSettings } from '../db.js';
 import { UNLOCKS } from '../logic/unlocks.js';
 
 const City3D = lazy(() => import('../three/City3D.jsx'));
 
 /** Welche offenen Fälle gehören zu einem Ort? */
-function PlacePanel({ place, placeCases, onClose, onOpen, openArea }) {
+function PlacePanel({ place, placeCases, onOpen, openArea }) {
   return (
     <section className="place-panel" style={{ '--c': place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066' }}>
       <div className="sec-head">
         <h2>{place.name} <span className="muted small">· {place.sub}</span></h2>
-        <button className="icon-btn" onClick={onClose} aria-label="Ort schließen"><Icon name="X" /></button>
       </div>
       {placeCases.length === 0
         ? <div className="empty"><p>Hier ist gerade alles ruhig.</p></div>
@@ -70,36 +68,38 @@ function Map2D({ stats, sum, onSelect, selected }) {
 
 const MODES = [['auto', '3D'], ['low', '3D sparsam'], ['2d', 'Karte']];
 
-export default function Stadt({ cases, log, settings, onOpen, openArea }) {
-  const [selected, setSelected] = useState(null);
+/** Fenster eines Orts über der Karte (Police Station, Wohnung, Rita …) */
+export function PlaceWindow({ id, cases, onOpen, openArea }) {
+  const place = PLACES.find(p => p.id === id); if (!place) return null;
+  const placeCases = [...casesForPlace(place, cases)].sort((a, b) => briefingOrder(a, b));
+  return <PlacePanel place={place} placeCases={placeCases} onOpen={onOpen} openArea={openArea} />;
+}
+
+/** Die Karte: füllt immer den ganzen Bildschirm, alles andere liegt als Fenster darüber */
+export default function Stadt({ cases, log, settings, selected, onSelect }) {
   const webgl = useMemo(hasWebGL, []);
   const mode = settings.cityMode || 'auto';
   const use3d = webgl && mode !== '2d';
   const sum = useMemo(() => summarize(log), [log]);
   const unlocked = useMemo(() => new Set(UNLOCKS.map(u => u.id)), []); // alles von Anfang an frei
   const [drive, setDrive] = useState(null);
-  // Vollbild: echtes Vollbild, wo der Browser es kann, sonst füllt die Karte das ganze Fenster
-  const wrapRef = useRef(null);
-  const [full, setFull] = useState(false);
-  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const leaveFull = useCallback(() => {
-    setFull(false);
-    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
-  }, []);
-  const toggleFull = () => {
-    if (full) return leaveFull();
-    setFull(true);
-    const el = wrapRef.current, req = el && (el.requestFullscreen || el.webkitRequestFullscreen);
-    if (req) try { req.call(el)?.catch?.(() => {}); } catch { /* nur Fenster-Vollbild */ }
-  };
-  useEffect(() => {
-    const onChange = () => { if (!fsEl()) setFull(false); };
-    const onKey = e => { if (e.key === 'Escape' && !fsEl()) setFull(false); };
-    document.addEventListener('fullscreenchange', onChange); document.addEventListener('webkitfullscreenchange', onChange); window.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('webkitfullscreenchange', onChange); window.removeEventListener('keydown', onKey); };
-  }, []);
-  const openCase = c => { if (full) leaveFull(); onOpen(c); };
   const exitDrive = useCallback(() => setDrive(null), []);
+  // Echtes Vollbild (blendet die Browserleisten aus), wo der Browser es erlaubt
+  const [fs, setFs] = useState(false);
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  useEffect(() => {
+    const h = () => setFs(!!fsEl());
+    document.addEventListener('fullscreenchange', h); document.addEventListener('webkitfullscreenchange', h);
+    return () => { document.removeEventListener('fullscreenchange', h); document.removeEventListener('webkitfullscreenchange', h); };
+  }, []);
+  const el = typeof document !== 'undefined' ? document.documentElement : null;
+  const canFs = !!(el && (el.requestFullscreen || el.webkitRequestFullscreen));
+  const toggleFs = () => {
+    try {
+      if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {});
+      else (el.requestFullscreen || el.webkitRequestFullscreen).call(el)?.catch?.(() => {});
+    } catch { /* nicht erlaubt */ }
+  };
 
   const { stats, storms, alarm, glow } = useMemo(() => {
     const stats = {};
@@ -117,62 +117,20 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
     return { stats, storms, alarm, glow };
   }, [cases, log]);
 
-  const place = selected ? PLACES.find(p => p.id === selected) : null;
-  const placeCases = place ? [...casesForPlace(place, cases)].sort((a, b) => briefingOrder(a, b)) : [];
-  const stormNames = storms.map(s => AREAS[s.id].label);
-
   return (
-    <div className="view stadt">
-      <div className="page-head">
-        <div><div className="kicker">Revier</div><h1>Miami</h1></div>
-        {webgl && <div className="seg" role="group" aria-label="Darstellung">
-          {MODES.map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => saveSettings({ cityMode: k })}>{l}</button>)}
-        </div>}
-      </div>
-
-      <div ref={wrapRef} className={'city-wrap' + (full ? ' full' : '')}>
-      <button className="icon-btn city-full-btn" onClick={toggleFull} aria-label={full ? 'Vollbild beenden' : 'Karte im Vollbild'} title={full ? 'Vollbild beenden' : 'Vollbild'}><Icon name={full ? 'Minimize2' : 'Maximize2'} /></button>
+    <div className="city-wrap world-map">
       {use3d ? (
         <Suspense fallback={<div className="city3d loading-city">Die Stadt wird aufgebaut …</div>}>
-          <City3D stats={stats} selected={selected} onSelect={setSelected} storms={storms} alarm={alarm} glow={glow} quality={mode === 'low' ? 'low' : 'auto'} unlocked={unlocked} drive={drive} onExitDrive={exitDrive} />
+          <City3D stats={stats} selected={selected} onSelect={onSelect} storms={storms} alarm={alarm} glow={glow} quality={mode === 'low' ? 'low' : 'auto'} unlocked={unlocked} drive={drive} onExitDrive={exitDrive} />
         </Suspense>
-      ) : <Map2D stats={stats} sum={sum} onSelect={setSelected} selected={selected} />}
-
-      {use3d && (
-        <div className="drive-bar">
-          {[['scooter', 'Bike', 'Roller fahren'], ['boat', 'Ship', 'Boot fahren']].map(([k, icon, label]) => {
-            return drive === k
-              ? <button key={k} className="btn sm" onClick={exitDrive}><Icon name="LogOut" /> Aussteigen</button>
-              : <button key={k} className="btn sm" onClick={() => { setSelected(null); setDrive(k); }}><Icon name={icon} /> {label}</button>;
-          })}
-        </div>
-      )}
-
-      {full && place && <PlacePanel place={place} placeCases={placeCases} onClose={() => setSelected(null)} onOpen={openCase} openArea={k => { leaveFull(); openArea(k); }} />}
+      ) : <Map2D stats={stats} sum={sum} onSelect={onSelect} selected={selected} />}
+      <div className="map-tools">
+        {use3d && [['scooter', 'Bike', 'Roller'], ['boat', 'Ship', 'Boot']].map(([k, icon, label]) => (drive === k
+          ? <button key={k} className="btn sm" onClick={exitDrive}><Icon name="LogOut" /> Aussteigen</button>
+          : <button key={k} className="btn sm" onClick={() => { onSelect(null); setDrive(k); }}><Icon name={icon} /> {label}</button>))}
+        {canFs && <button className="icon-btn" onClick={toggleFs} aria-label={fs ? 'Vollbild beenden' : 'Vollbild'} title={fs ? 'Vollbild beenden' : 'Vollbild'}><Icon name={fs ? 'Minimize2' : 'Maximize2'} /></button>}
       </div>
-
-      <p className="muted small">
-        {drive ? 'Fahren mit den Pfeiltasten oder W A S D, auf dem Handy mit den Knöpfen. Fahr zu einem Ort, um seine Akten zu sehen.' : use3d ? 'Ziehen dreht die Stadt, zwei Finger zoomen. Tipp auf einen Ort zeigt seine Fälle.' : webgl ? 'Sparsame Kartenansicht.' : 'Dein Gerät unterstützt kein 3D, deshalb siehst du die Karte.'}
-        {stormNames.length > 0 && <> Über {stormNames.join(', ')} ziehen Wolken auf: Dort liegt etwas zu lange.</>}
-      </p>
-
-      {!full && place && <PlacePanel place={place} placeCases={placeCases} onClose={() => setSelected(null)} onOpen={onOpen} openArea={openArea} />}
-
-      <section>
-        <div className="sec-head"><h2>Ortsränge</h2></div>
-        <div className="areas">
-          {Object.entries(AREAS).map(([k, a]) => {
-            const L = sum.areaLevels[k];
-            return (
-              <button key={k} className="area-card" style={{ '--c': a.color }} onClick={() => openArea(k)}>
-                <div className="area-top"><Icon name={a.icon} /><b>{a.label}</b><span className="muted">{a.place}</span></div>
-                <div className="area-lvl">Rang {L.level}{L.level >= 10 ? ' (max.)' : ''}</div>
-                <Bar pct={L.pct} color={a.color} />
-              </button>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }
+export { MODES };

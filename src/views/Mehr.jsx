@@ -3,7 +3,7 @@ import { Icon, useFx } from '../components/ui.jsx';
 import { saveSettings, exportAll, importAll, wipeAll, loadDemo, requestPersist } from '../db.js';
 import { today } from '../logic/dates.js';
 import { getSyncConfig, setSyncConfig, syncNow } from '../sync.js';
-import { AGENCY } from '../logic/world.js';
+import { MODES } from './Stadt.jsx';
 
 const download = (name, text) => {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -76,7 +76,7 @@ export default function Mehr({ settings, install }) {
 
   return (
     <div className="view">
-      <div className="page-head"><div><div className="kicker">{AGENCY.short}</div><h1>Einstellungen</h1></div></div>
+      <div className="page-head"><div><div className="kicker">A Slice of Life</div><h1>Einstellungen</h1></div></div>
 
       <section className="card">
         <h2>Profil</h2>
@@ -84,6 +84,9 @@ export default function Mehr({ settings, install }) {
         <label className="toggle"><input type="checkbox" checked={settings.voice} onChange={e => saveSettings({ voice: e.target.checked })} /> Innere Stimme anzeigen</label>
         <label className="toggle"><input type="checkbox" checked={settings.sound} onChange={e => saveSettings({ sound: e.target.checked })} /> Klänge (Stempel, Funk, Beförderung)</label>
         <label className="toggle"><input type="checkbox" checked={settings.vibrate} onChange={e => saveSettings({ vibrate: e.target.checked })} /> Vibration beim Abschließen</label>
+        <label className="field inline"><span>Darstellung der Karte</span>
+          <select value={settings.cityMode || 'auto'} onChange={e => saveSettings({ cityMode: e.target.value })}>{MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </label>
         <label className="field inline"><span>Fälle auf dem Whiteboard</span>
           <select value={settings.briefingSize} onChange={e => saveSettings({ briefingSize: Number(e.target.value) })}>{[3, 4, 5, 7, 10].map(n => <option key={n} value={n}>{n}</option>)}</select>
         </label>
@@ -125,7 +128,7 @@ export default function Mehr({ settings, install }) {
           : <div className="row"><span className="grow small">Wirklich alles löschen? Ohne Backup ist es weg.</span><button className="btn danger" onClick={async () => { await wipeAll(); setConfirmWipe(false); toast('Alle Daten gelöscht'); }}>Ja, löschen</button><button className="btn" onClick={() => setConfirmWipe(false)}>Abbrechen</button></div>}
       </section>
 
-      <p className="muted small center">A Slice of Life · {AGENCY.long} · Version 0.4 (Phase 4)<br />Alle Figuren und die Behörde sind frei erfunden.</p>
+      <p className="muted small center">A Slice of Life · Version 0.5 · für den privaten Gebrauch</p>
     </div>
   );
 }

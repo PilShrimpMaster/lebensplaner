@@ -6,19 +6,19 @@ import CaseSheet from './components/CaseSheet.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 import Briefing from './views/Briefing.jsx';
 import Akten from './views/Akten.jsx';
-import Stadt from './views/Stadt.jsx';
+import Stadt, { PlaceWindow } from './views/Stadt.jsx';
 import Laufbahn from './views/Laufbahn.jsx';
 import Mehr from './views/Mehr.jsx';
 import { useCases, useLog, useSettings } from './hooks.js';
 import { saveSettings, loadDemo, requestPersist } from './db.js';
 import { AGENCY } from './logic/world.js';
 
+// Die Karte ist immer offen; diese Bereiche öffnen sich als Fenster darüber
 const NAV = [
   ['briefing', 'Briefing', 'ClipboardList'],
   ['akten', 'Akten', 'FolderOpen'],
-  ['stadt', 'Miami', 'Map'],
   ['laufbahn', 'Laufbahn', 'BadgeInfo'],
-  ['mehr', 'Mehr', 'Settings'],
+  ['mehr', 'Einstellungen', 'Settings'],
 ];
 
 function useInstallPrompt() {
@@ -59,7 +59,8 @@ export default function App() {
   const cases = useCases();
   const log = useLog();
   const settings = useSettings();
-  const [view, setView] = useState(() => (location.hash.slice(1) && NAV.some(n => n[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'briefing'));
+  // Offenes Fenster über der Karte: ein Bereich aus NAV, ein Ort ('place:<id>') oder keins (null)
+  const [view, setView] = useState(() => (NAV.some(n => n[0] === location.hash.slice(1)) ? location.hash.slice(1) : null));
   const [editing, setEditing] = useState(null);
   const [quick, setQuick] = useState(false);
   const [filter, setFilter] = useState({ tab: 'offiziell', area: null });
@@ -69,13 +70,19 @@ export default function App() {
 
   useEffect(() => { startAutoSync(); }, []);
   useEffect(() => { setSoundEnabled(settings.sound !== false); }, [settings.sound]);
-  const go = useCallback(v => { if (v === 'briefing') playRadio(); setView(v); history.replaceState(null, '', '#' + v); window.scrollTo(0, 0); }, []);
+  const go = useCallback(v => {
+    if (v === 'briefing') playRadio();
+    setView(v);
+    history.replaceState(null, '', v && !v.startsWith('place:') ? '#' + v : location.pathname + location.search);
+  }, []);
+  const selectPlace = useCallback(id => go(id ? 'place:' + id : null), [go]);
   const openArea = (area, tab) => { setFilter({ tab: tab || 'alle', area: area || null }); go('akten'); };
 
   useEffect(() => {
     const k = e => {
       if (e.target.closest('input,textarea,select')) return;
       if (e.key === 'n' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setQuick(true); }
+      if (e.key === 'Escape' && !document.querySelector('.sheet-wrap')) setView(v => (v ? null : v));
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -87,23 +94,34 @@ export default function App() {
   const showOnboarding = !settings.onboarded && !onboardSeen && cases.length === 0;
   const props = { cases, log, settings, onOpen: setEditing, onAdd: () => setQuick(true), go };
 
+  const place = view && view.startsWith('place:') ? view.slice(6) : null;
+  const panel = view && !place ? NAV.find(n => n[0] === view) : null;
+
   return (
-    <div className="app">
-      <nav className="nav" aria-label="Hauptnavigation">
-        <div className="brand"><span className="brand-name">A Slice of Life</span></div>
+    <div className="app world">
+      <Stadt {...props} selected={place} onSelect={selectPlace} />
+      <div className="brand-float"><span className="brand-name">A Slice of Life</span></div>
+
+      {(panel || place) && (
+        <section className={'win' + (place ? ' win-place' : '')} role="dialog" aria-label={panel ? panel[1] : 'Ort'}>
+          <button className="icon-btn win-close" onClick={() => go(null)} aria-label="Fenster schließen"><Icon name="X" /></button>
+          <div className="win-body">
+            {view === 'briefing' && <Briefing {...props} />}
+            {view === 'akten' && <Akten {...props} filter={filter} setFilter={setFilter} />}
+            {view === 'laufbahn' && <Laufbahn {...props} />}
+            {view === 'mehr' && <Mehr {...props} install={install} />}
+            {place && <PlaceWindow id={place} cases={cases} onOpen={setEditing} openArea={openArea} />}
+          </div>
+        </section>
+      )}
+
+      <nav className="menu" aria-label="Menü">
         {NAV.map(([k, l, i]) => (
-          <button key={k} className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => go(k)}>
+          <button key={k} className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => go(view === k ? null : k)}>
             <Icon name={i} size={20} /><span>{l}</span>
           </button>
         ))}
       </nav>
-      <main className="main">
-        {view === 'briefing' && <Briefing {...props} />}
-        {view === 'akten' && <Akten {...props} filter={filter} setFilter={setFilter} />}
-        {view === 'stadt' && <Stadt {...props} openArea={openArea} />}
-        {view === 'laufbahn' && <Laufbahn {...props} />}
-        {view === 'mehr' && <Mehr {...props} install={install} />}
-      </main>
       <button className="fab" onClick={() => setQuick(true)} aria-label="Neuer Fall (Taste N)"><Icon name="Plus" size={26} /></button>
 
       <QuickAdd open={quick} onClose={() => setQuick(false)} onDetails={p => { setQuick(false); setEditing({ ...p }); }} />
