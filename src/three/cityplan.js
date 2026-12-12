@@ -38,7 +38,7 @@ export function urban(x, y, m = 0) {
 export const G = 14, OX = 178, OY = 112, ST = 2.4, INSET = 1.8;
 /** Hauptstraßen liegen auf Rasterlinien: [x1, y1, x2, y2, Breite] */
 export const ROADS = [
-  [178, -84, 178, 350, 3.4],   // Nord-Süd-Autobahn
+  [178, -84, 178, 322, 3.4],   // Nord-Süd-Autobahn
   [108, 112, 248, 112, 2.8],   // Calle Ocho
   [108, 196, 242, 196, 2.8],
   [108, 56, 248, 56, 2.8],
@@ -46,12 +46,14 @@ export const ROADS = [
   [136, 154, 248, 154, 2.8],
 ];
 // Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
-export const PLAZA = [205, 69, 226, 88];
+export const PLAZA = [221, 57, 247, 83];
+export const PLAZA_GROUND = [220, 56, 248, 84];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
-export const RESERVED = { campus: [109, 197, 121, 209], skyline: [235, 99, 247, 111] };
+export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [193, 239, 205, 251], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125] };
+export const WHEEL = [253, 121];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
 export const TRACK = [314, 250];
-const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258], RESERVED.campus, RESERVED.skyline];
+const KEEP = [PLAZA, [244, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
 const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
 const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
@@ -170,13 +172,20 @@ export function buildCity() {
     const x0 = bx + INSET, y0 = by + INSET, x1 = bx + G - INSET, y1 = by + G - INSET;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const r = rng(1000 + (i + 10) * 97 + (j + 10) * 7919);
-    if (hitsRect(RESERVED.campus, x0, y0, x1, y1) || hitsRect(RESERVED.skyline, x0, y0, x1, y1)) { built.add(i + ',' + j); continue; }
+    const res = Object.keys(RESERVED).find(k => hitsRect(RESERVED[k], x0, y0, x1, y1));
+    if (res) {
+      built.add(i + ',' + j);
+      const rr = rng(400 + i * 13 + j), [X, Z] = w(cx, cy);
+      const spots = { home: [[0.5, -0.45], [-0.55, 0.5]], domino: [[-0.55, 0.5], [0.58, -0.35]], freedom: [[0.55, 0.55], [-0.55, 0.55]] }[res] || [];
+      for (const [ox, oz] of spots) palm(palms, X + ox, Z + oz, rr, 0.8 + rr() * 0.3);
+      continue;
+    }
     if (KEEP.some(k => hitsRect(k, x0, y0, x1, y1))) continue;
     if (![[x0, y0], [x1, y0], [x0, y1], [x1, y1], [cx, cy]].every(([a, b]) => urban(a, b, 0.6))) {
       // Uferstreifen: nur Palmen auf dem Land, keine Häuser
-      if (x0 > 200) for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 4; k++) {
         const mx = x0 + r() * (x1 - x0), my = y0 + r() * (y1 - y0);
-        if (urban(mx, my, 2.2)) { const [px, pz] = w(mx, my); palm(palms, px, pz, r, 0.8 + r() * 0.4); }
+        if (urban(mx, my, 2.2) && Math.hypot(mx - WHEEL[0], my - WHEEL[1]) > 11) { const [px, pz] = w(mx, my); palm(palms, px, pz, r, 0.8 + r() * 0.4); }
       }
       continue;
     }
@@ -196,7 +205,9 @@ export function buildCity() {
 
     if (d === 'downtown') {
       const dd = Math.min(Math.hypot(cx - 234, cy - 104), Math.hypot(cx - 238, cy - 136) + 6);
-      const hMax = 2.5 + 7 * Math.max(0, 1 - dd / 30);
+      let hMax = 2.5 + 7 * Math.max(0, 1 - dd / 30);
+      // Sichtachse auf die Police Station freihalten (Kamera schaut von Süden)
+      if (cx > 220 && cx < 252 && cy > 84 && cy < 130) hMax = Math.min(hMax, cy < 112 ? 2.6 : 4.5);
       if (r() < 0.6) {
         const f = I - 0.16 - r() * 0.2;
         tower(parts, X, Z, f, f * (0.75 + r() * 0.25), hMax * (0.5 + r() * 0.5), r);
@@ -273,11 +284,11 @@ export function buildCity() {
 
   // Hauptwache: Vorplatz
   {
-    const [x0, y0, x1, y1] = [206, 70, 234, 98];
+    const [x0, y0, x1, y1] = PLAZA_GROUND;
     const [a, b] = w(x0, y0), [c, d] = w(x1, y1);
     parts.push(['bx', (a + c) / 2, B0, (b + d) / 2, c - a, 0.075, d - b, '#d6d0e0']);
     const r = rng(5);
-    for (const [px, py] of [[228, 92], [210, 92], [230, 74], [230, 84]]) { const [x, z] = w(px, py); palm(palms, x, z, r, 0.9); }
+    for (const [px, py] of [[224, 60], [224, 70], [224, 80], [246, 59]]) { const [x, z] = w(px, py); palm(palms, x, z, r, 0.9); }
   }
 
   // Miami Beach: Uferstraße, Art-déco-Hotels, Palmenstrand
@@ -309,8 +320,8 @@ export function buildCity() {
   // Everglades: Mangroven
   {
     const r = rng(91), P = polys();
-    for (let k = 0; k < 160; k++) {
-      const x = -30 + r() * 125, y = 40 + r() * 300;
+    for (let k = 0; k < 320; k++) {
+      const x = -40 + r() * 140, y = -80 + r() * 410;
       if (!inPoly(P.glades, x, y) || Math.hypot(x - 48, y - 150) < 9) continue;
       const [wx, wz] = w(x, y); trees.push([wx, wz, 0.3 + r() * 0.4, pick(r, MANGROVE), 0.6]);
     }
@@ -328,7 +339,7 @@ export function makeDriveRules(city) {
     const [x1, z1] = w(...b.from), [x2, z2] = w(...b.to), ang = Math.atan2(z2 - z1, x2 - x1);
     segs.push({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, hl: Math.hypot(x2 - x1, z2 - z1) / 2 + 0.3, hw: 0.3, c: Math.cos(ang), s: Math.sin(ang), bridge: true });
   }
-  const [p0x, p0z] = w(PLAZA[0], PLAZA[1]), [p1x, p1z] = w(234, 98);
+  const [p0x, p0z] = w(PLAZA_GROUND[0], PLAZA_GROUND[1]), [p1x, p1z] = w(PLAZA_GROUND[2], PLAZA_GROUND[3]);
   const onRoad = (x, z) => (x >= p0x && x <= p1x && z >= p0z && z <= p1z) || segs.some(g => {
     const dx = x - g.x, dz = z - g.z;
     return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;

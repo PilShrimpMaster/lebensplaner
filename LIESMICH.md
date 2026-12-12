@@ -25,9 +25,10 @@ Phase 4 (Ausbau):
   (AES-GCM, Schlüssel aus dem Passwort) und in einem geheimen Gist abgelegt. Auf jedem Gerät denselben
   Token und dasselbe Passwort eingeben. Abgleich beim Start und kurz nach jeder Änderung; der neueste
   Stand je Akte gewinnt, Löschungen werden mit übertragen.
-- **Wachsende Stadt:** 11 Freischaltungen nach Level und Ortsrang (Laternen, Strandschirme, Marina,
-  Laufbahn, Hubschrauber, Campusturm, Pier, Wolkenkratzer, Luftschiff, Roller, Boot). Baustellen zeigen,
-  wo noch etwas entsteht.
+- **Stadt komplett:** Laternen, Strandschirme, Marina, Laufbahn, Hubschrauber, Campusturm, Pier,
+  Wolkenkratzer, Luftschiff, Roller und Boot sind von Anfang an da. Dazu die Miami Metro Police Station
+  (Turm auf breitem Sockel mit Marina), deine Wohnung in Coconut Grove, Freedom Tower, Riesenrad am
+  Bayfront, Domino-Park in Little Havana und Rettungstürme am Strand. Die Karte ist eine Insel.
 - **Fahrmodus:** Mit dem Roller auf Straßen und Brücken, mit dem Boot auf dem Wasser. Steuerung per
   Pfeiltasten/WASD oder Knöpfen auf dem Handy. In der Nähe eines Ortes lassen sich seine Akten öffnen.
 

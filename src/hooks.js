@@ -4,7 +4,6 @@ import { db, completeCase, reopenCase, getSettings, DEFAULT_SETTINGS } from './d
 import { useFx } from './components/ui.jsx';
 import { line } from './logic/voice.js';
 import { summarize } from './logic/game.js';
-import { UNLOCKS, isUnlocked } from './logic/unlocks.js';
 import { playStamp, playPromotion } from './logic/sound.js';
 
 export const useCases = () => useLiveQuery(() => db.cases.toArray(), [], null);
@@ -16,8 +15,6 @@ export function usePromotion() {
   const { showPromotion, toast } = useFx();
   return useCallback(async (before, delay = 0) => {
     const after = summarize(await db.log.toArray());
-    const fresh = UNLOCKS.filter(u => isUnlocked(u, after) && !isUnlocked(u, before));
-    if (fresh.length) setTimeout(() => toast(`Freigeschaltet: ${fresh.map(u => u.title).join(', ')}. Schau in die Stadt!`, { ms: 6000 }), delay + 400);
     if (after.level.level <= before.level.level) return;
     const promoted = after.rank.title !== before.rank.title;
     setTimeout(() => {

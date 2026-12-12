@@ -11,6 +11,7 @@ import { buildCity, ROADS, LEAF, makeDriveRules } from './cityplan.js';
 import { Icon } from '../components/ui.jsx';
 import { tmp, tmpColor, geos, windowMaterial, Instances } from './shared.jsx';
 import { Extras, Drive } from './extras.jsx';
+import { Landmarks, HomeApartment } from './landmarks.jsx';
 
 function shapeFrom(points) {
   const s = new THREE.Shape();
@@ -189,27 +190,68 @@ function Boats() {
   ));
 }
 
+/** Miami Metro Police Station: weißer Wohnturm-Stil auf breitem Sockel, Marina davor */
 function Headquarters({ alarm, night }) {
   const [x, z] = w(PLACES[0].x, PLACES[0].y);
   const red = useRef(), blue = useRef();
-  const body = useMemo(() => { const m = windowMaterial([4.4, 4]); m.color.set('#e9eef7'); return m; }, []);
-  useEffect(() => { body.userData.uniforms.uNight.value = night; }, [night, body]);
+  const mats = useMemo(() => {
+    const tower = windowMaterial([0, 4.6]); tower.color.set('#f4f6f8');
+    const podium = windowMaterial([0, 3.2]); podium.color.set('#eef1f4');
+    return { tower, podium, sign: new THREE.MeshBasicMaterial({ color: '#35e0ff', toneMapped: false }), lamp: new THREE.MeshBasicMaterial({ color: '#fff3c4', toneMapped: false }) };
+  }, []);
+  useEffect(() => {
+    mats.tower.userData.uniforms.uNight.value = night; mats.podium.userData.uniforms.uNight.value = night;
+    mats.sign.color.set('#35e0ff').multiplyScalar(0.8 + night * 2.2); mats.lamp.color.set('#fff3c4').multiplyScalar(0.5 + night * 2.5);
+  }, [night, mats]);
   useFrame(({ clock }) => {
-    if (!alarm) return; const on = Math.floor(clock.elapsedTime * 3) % 2;
+    if (!alarm || !red.current) return; const on = Math.floor(clock.elapsedTime * 3) % 2;
     red.current.emissiveIntensity = on ? 4 : 0.2; blue.current.emissiveIntensity = on ? 0.2 : 4;
   });
   return (
-    <group position={[x, 0.5, z]}>
-      <mesh position={[0, 2.2, 0]} castShadow material={body}><boxGeometry args={[2.6, 4.4, 2]} /></mesh>
-      <mesh position={[0, 0.35, 1.25]} castShadow><boxGeometry args={[1.8, 0.08, 0.5]} /><meshStandardMaterial color="#1b2340" /></mesh>
-      {[-0.8, 0.8].map(px => <mesh key={px} position={[px, 0.8, 1.35]}><boxGeometry args={[0.04, 1.6, 0.04]} /><meshStandardMaterial color="#cbd5e1" /></mesh>)}
-      <mesh position={[0, 4.6, 0]}><boxGeometry args={[2.7, 0.35, 2.1]} /><meshStandardMaterial color="#35e0ff" emissive="#35e0ff" emissiveIntensity={0.6 + night * 2.5} toneMapped={false} /></mesh>
-      <mesh position={[0, 0.6, 1.02]}><boxGeometry args={[1, 1.2, 0.05]} /><meshStandardMaterial color="#1b2340" /></mesh>
-      <mesh position={[0.9, 5, 0]}><boxGeometry args={[0.06, 0.8, 0.06]} /><meshStandardMaterial color="#888" /></mesh>
+    <group position={[x, 0.6, z]}>
+      {/* Sockel: drei Etagen mit Fensterbändern, Front zum Wasser (Osten) */}
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow material={mats.podium}><boxGeometry args={[1.6, 1.0, 3.2]} /></mesh>
+      <mesh position={[0, 1.02, 0]}><boxGeometry args={[1.66, 0.05, 3.26]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      {[-1.1, -0.35, 0.35, 1.1].map(pz => <mesh key={pz} position={[0.81, 0.5, pz]}><boxGeometry args={[0.04, 1.0, 0.06]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
+      <mesh position={[0.82, 0.93, 0]} material={mats.sign}><boxGeometry args={[0.02, 0.07, 2.4]} /></mesh>
+      {/* Turm */}
+      <mesh position={[-0.05, 1.0 + 3, 0]} castShadow material={mats.tower}><boxGeometry args={[1.0, 6, 1.35]} /></mesh>
+      <mesh position={[0.46, 4.0, 0]}><boxGeometry args={[0.1, 6, 0.3]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[-0.05, 7.12, 0]}><boxGeometry args={[1.04, 0.08, 1.39]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[-0.15, 7.32, 0]}><boxGeometry args={[0.5, 0.32, 0.45]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
+      <mesh position={[0.2, 7.6, 0.3]}><boxGeometry args={[0.03, 0.6, 0.03]} /><meshStandardMaterial color="#9ca3af" /></mesh>
+      {/* Lichtmasten auf dem Sockel */}
+      {[[0.6, 0.85], [0.6, 1.45], [-0.6, 1.45], [0.6, -0.85]].map(([px, pz], i) => (
+        <group key={i} position={[px, 1.04, pz]}>
+          <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.025, 0.6, 0.025]} /><meshStandardMaterial color="#9ca3af" /></mesh>
+          <mesh position={[0, 0.62, 0]} material={mats.lamp}><boxGeometry args={[0.12, 0.05, 0.06]} /></mesh>
+        </group>
+      ))}
+      {/* Eingang zur Stadtseite */}
+      <mesh position={[-0.82, 0.2, 0]}><boxGeometry args={[0.05, 0.4, 0.6]} /><meshStandardMaterial color="#1b2340" /></mesh>
+      <mesh position={[-0.95, 0.42, 0]}><boxGeometry args={[0.3, 0.04, 0.8]} /><meshStandardMaterial color="#ffffff" /></mesh>
       {alarm && <>
-        <mesh position={[-0.5, 4.95, 0.9]}><sphereGeometry args={[0.16, 8, 8]} /><meshStandardMaterial ref={red} color="#ff2a2a" emissive="#ff2a2a" toneMapped={false} /></mesh>
-        <mesh position={[0.5, 4.95, 0.9]}><sphereGeometry args={[0.16, 8, 8]} /><meshStandardMaterial ref={blue} color="#2a6bff" emissive="#2a6bff" toneMapped={false} /></mesh>
+        <mesh position={[0.7, 1.15, 0.5]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial ref={red} color="#ff2a2a" emissive="#ff2a2a" toneMapped={false} /></mesh>
+        <mesh position={[0.7, 1.15, -0.5]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial ref={blue} color="#2a6bff" emissive="#2a6bff" toneMapped={false} /></mesh>
       </>}
+    </group>
+  );
+}
+
+/** Marina vor der Police Station mit Steg und Booten */
+function StationMarina() {
+  const [x, z] = w(257, 70);
+  const boats = [[0.5, -1.3, 0.55], [0.55, -0.6, 0.7], [0.5, 0.2, 0.5], [0.6, 0.9, 0.8], [1.3, -0.95, 0.6], [1.35, 0.55, 0.75], [1.3, 1.3, 0.5]];
+  return (
+    <group position={[x, 0.42, z]}>
+      <mesh><boxGeometry args={[0.18, 0.06, 3.4]} /><meshStandardMaterial color="#9a7b55" /></mesh>
+      {[-1.0, -0.25, 0.5, 1.25].map(pz => <mesh key={pz} position={[0.9, 0, pz]}><boxGeometry args={[1.7, 0.05, 0.12]} /><meshStandardMaterial color="#9a7b55" /></mesh>)}
+      {boats.map(([bx, bz, l], i) => (
+        <group key={i} position={[bx, 0.06, bz]}>
+          <mesh><boxGeometry args={[l, 0.1, 0.2]} /><meshStandardMaterial color="#ffffff" /></mesh>
+          <mesh position={[-l * 0.1, 0.09, 0]}><boxGeometry args={[l * 0.4, 0.08, 0.16]} /><meshStandardMaterial color={i % 3 === 0 ? '#1e3a8a' : '#e5e7eb'} /></mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -290,7 +332,7 @@ function Storm({ pos, level }) {
   );
 }
 
-export const labelHeight = (place, active) => (active ? (place.id === 'hq' ? 6.4 : 3.2) + 1.5 : place.id === 'hq' ? 5.8 : 2.2);
+export const labelHeight = (place, active) => (active ? (place.id === 'hq' ? 8.6 : 3.2) + 1.5 : place.id === 'hq' ? 8.1 : 2.2);
 
 /** Projiziert die Ortsnamen jedes Bild auf den Bildschirm (ein gemeinsames DOM-Overlay statt vieler Portale) */
 function LabelProjector({ labels, stats }) {
@@ -315,7 +357,7 @@ function Marker({ place, stat, selected, onSelect }) {
   const [x, z] = w(place.x, place.y);
   const color = place.area ? AREAS[place.area].color : place.id === 'glades' ? '#7ed957' : '#ffe066';
   const active = stat.due > 0;
-  const top = place.id === 'hq' ? 6.4 : 3.2;
+  const top = place.id === 'hq' ? 8.6 : 3.2;
   useFrame(({ clock }) => {
     if (!ref.current) return;
     ref.current.position.y = top + Math.sin(clock.elapsedTime * 2 + x) * 0.18;
@@ -344,7 +386,13 @@ function CameraRig({ focus, controls, drive }) {
   useEffect(() => {
     if (drive) { goal.current = null; return; }
     if (!focus) goal.current = { t: new THREE.Vector3(1 + (k - 1) * 9, 0, 2), p: new THREE.Vector3(1 + (k - 1) * 9, 30 * k, 26 * k) };
-    else { const [x, z] = w(focus.x, focus.y); goal.current = { t: new THREE.Vector3(x, 0.5, z), p: new THREE.Vector3(x + 3, 12 * k, z + 11 * k) }; }
+    else {
+      const [x, z] = w(focus.x, focus.y);
+      // Die Police Station wie auf dem Foto vom Wasser aus zeigen
+      goal.current = focus.id === 'hq'
+        ? { t: new THREE.Vector3(x, 3.2, z), p: new THREE.Vector3(x + 10 * k, 5 * k, z + 5 * k) }
+        : { t: new THREE.Vector3(x, 0.5, z), p: new THREE.Vector3(x + 3, 12 * k, z + 11 * k) };
+    }
     if (first.current && controls.current) { first.current = false; camera.position.copy(goal.current.p); controls.current.target.copy(goal.current.t); controls.current.update(); goal.current = null; }
   }, [focus, k, camera, controls, drive]);
   useFrame((_, dt) => {
@@ -392,6 +440,9 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Cranes />
       <Marina />
       <Headquarters alarm={alarm} night={m.night} />
+      <StationMarina />
+      <Landmarks night={m.night} />
+      <HomeApartment night={m.night} />
       <Lighthouse night={m.night} />
       <Hut glow={glow} />
       <Traffic night={m.night} />

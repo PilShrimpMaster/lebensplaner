@@ -47,8 +47,11 @@ export function windowMaterial(dens) {
           vec2 n2 = normalize(vWN.xz + vec2(1e-4));
           vec2 cell = vec2(dot(vWPos.xz, vec2(-n2.y, n2.x)) * uDens.x, (vWPos.y - 0.66) * uDens.y);
           vec2 f = fract(cell); vec2 id = floor(cell);
-          float win = step(0.24, f.x) * step(f.x, 0.76) * step(0.3, f.y) * step(f.y, 0.78) * side * step(0.5, cell.y);
-          float h = fract(sin(dot(vec3(id, floor(dot(vWPos.xz, n2) * 4.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          // uDens.x = 0: durchgehende Fensterbänder (wie an der Police Station)
+          float fx = uDens.x < 0.01 ? 0.5 : f.x;
+          float win = step(0.24, fx) * step(fx, 0.76) * step(0.3, f.y) * step(f.y, 0.78) * side * step(0.5, cell.y);
+          vec2 hid = vec2(floor(dot(vWPos.xz, vec2(-n2.y, n2.x)) * max(uDens.x, 3.0)), id.y);
+          float h = fract(sin(dot(vec3(hid, floor(dot(vWPos.xz, n2) * 4.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.52, 0.68), win * 0.8);
           vec3 wc = mix(vec3(1.0, 0.78, 0.45), vec3(0.62, 0.9, 1.0), step(0.82, h));
           totalEmissiveRadiance += wc * win * step(0.4, h) * uNight * 1.4;
