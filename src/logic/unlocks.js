@@ -12,7 +12,6 @@ export const UNLOCKS = [
   { id: 'boat', title: 'Eigenes Boot', desc: 'Fahrmodus auf dem Wasser, ab der Marina.', need: { level: 4 } },
   { id: 'pier', title: 'Leuchtender Pier', desc: 'Ein Pier mit Lichterkette in Miami Beach.', need: { area: 'sport', level: 4 } },
   { id: 'skyline', title: 'Neuer Wolkenkratzer', desc: 'Die Baustelle in Downtown wird zum höchsten Turm.', need: { level: 7 } },
-  { id: 'blimp', title: 'Luftschiff', desc: 'Kreist mit Neonlicht über der Stadt.', need: { level: 10 } },
 ];
 
 export function isUnlocked(u, sum) {

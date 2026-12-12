@@ -145,25 +145,6 @@ function Pier({ night }) {
   );
 }
 
-/* ---------- Luftschiff ---------- */
-function Blimp({ night }) {
-  const ref = useRef(), light = useRef();
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime * 0.05;
-    if (ref.current) { ref.current.position.set(Math.cos(t) * 16, 11 + Math.sin(t * 3) * 0.3, Math.sin(t) * 12); ref.current.rotation.y = -t - Math.PI / 2; }
-    if (light.current) light.current.visible = Math.floor(clock.elapsedTime * 2) % 2 === 0;
-  });
-  return (
-    <group ref={ref}>
-      <mesh scale={[1.7, 0.5, 0.5]}><sphereGeometry args={[1, 20, 14]} /><meshStandardMaterial color="#e5e7eb" metalness={0.3} roughness={0.4} /></mesh>
-      <mesh position={[0, -0.05, 0]} scale={[1.72, 0.08, 0.52]}><sphereGeometry args={[1, 20, 8]} /><meshBasicMaterial color={night > 0.4 ? '#ff3d8b' : '#35e0ff'} toneMapped={false} /></mesh>
-      <mesh position={[0, -0.55, 0]}><boxGeometry args={[0.5, 0.14, 0.18]} /><meshStandardMaterial color="#334155" /></mesh>
-      <mesh position={[-1.6, 0.1, 0]}><boxGeometry args={[0.35, 0.5, 0.04]} /><meshStandardMaterial color="#94a3b8" /></mesh>
-      <mesh position={[-1.6, 0.1, 0]}><boxGeometry args={[0.35, 0.04, 0.6]} /><meshStandardMaterial color="#94a3b8" /></mesh>
-      <mesh ref={light} position={[0, -0.65, 0]}><sphereGeometry args={[0.05, 6, 6]} /><meshBasicMaterial color="#ff2a2a" toneMapped={false} /></mesh>
-    </group>
-  );
-}
 
 export function Extras({ unlocked, night }) {
   const u = id => unlocked.has(id);
@@ -177,7 +158,6 @@ export function Extras({ unlocked, night }) {
       {u('campus') ? <Campus night={night} /> : <Construction k="campus" />}
       {u('skyline') ? <Skyline night={night} /> : <Construction k="skyline" tall />}
       {u('pier') && <Pier night={night} />}
-      {u('blimp') && <Blimp night={night} />}
     </>
   );
 }

@@ -68,7 +68,7 @@ export default function Laufbahn({ log, settings }) {
       <section>
         <div className="sec-head"><h2>Team der Station</h2><span className="muted small">Miami Metro Police Station</span></div>
         <div className="staff">
-          {STAFF.map(p => <div key={p.id} className="staff-card"><StaffAvatar id={p.id} /><div><b>{p.name}</b><span className="muted small">{p.role}</span></div></div>)}
+          {STAFF.map(p => <div key={p.id} className="staff-card"><StaffAvatar id={p.id} size={72} /><div><b>{p.name}</b><span className="muted small">{p.role}</span></div></div>)}
         </div>
       </section>
 

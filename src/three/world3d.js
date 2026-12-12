@@ -16,9 +16,45 @@ export const LAND = {
 export const GLADES = [[-44, -60], [40, -84], [80, -70], [96, -20], [94, 60], [96, 150], [84, 210], [92, 270], [80, 326], [-24, 310], [-48, 120]];
 
 export const BRIDGES = [
-  { from: [248, 112], to: [350, 106] }, // Causeway: Calle Ocho bis zur Uferstraße von Miami Beach
-  { from: [248, 224], to: [304, 243] }, // Rickenbacker nach Key Biscayne
-  { from: [248, 126], to: [269, 126] }, // Hafenbrücke
+  { from: [248, 112], to: [350, 106], cars: 6 }, // Causeway: Calle Ocho bis zur Uferstraße von Miami Beach
+  { from: [248, 224], to: [304, 243], cars: 3 }, // Rickenbacker nach Key Biscayne
+  { from: [248, 126], to: [269, 126], cars: 0 }, // Hafenbrücke
+  { from: [248, 42], to: [345, 42], cars: 4 },   // Venetian Causeway über die Inselkette
+  { from: [248, -14], to: [338, -14], cars: 4 }, // nördlicher Damm nach Miami Beach
+];
+
+// Kleine Inseln in der Biscayne Bay (Villen, Palmen, Stege)
+export const ISLANDS = [
+  { id: 'ven1', pts: [[265, 34], [276, 30], [287, 33], [288, 50], [276, 54], [265, 50]] },
+  { id: 'ven2', pts: [[292, 33], [302, 29], [313, 33], [314, 50], [302, 55], [292, 50]] },
+  { id: 'ven3', pts: [[319, 34], [327, 31], [334, 35], [334, 49], [327, 53], [319, 50]] },
+  { id: 'star', pts: [[288, 76], [300, 72], [312, 75], [314, 83], [300, 88], [288, 84]] },
+  { id: 'fisher', pts: [[300, 162], [312, 157], [326, 160], [330, 170], [318, 178], [302, 175]] },
+];
+
+// Everglades: Seen, Wasserläufe und Wege (Kartenpunkte)
+export const LAKES = [
+  [[8, 50], [22, 44], [36, 50], [38, 62], [24, 70], [8, 64]],
+  [[58, 120], [70, 116], [80, 124], [78, 136], [64, 138], [56, 130]],
+  [[-8, 210], [10, 202], [30, 208], [32, 224], [12, 232], [-6, 224]],
+  [[50, 262], [62, 258], [70, 266], [64, 276], [52, 274]],
+  [[26, 166], [34, 162], [40, 168], [36, 176], [27, 175]],
+];
+export const CHANNELS = [
+  [[60, -66], [48, -40], [40, -10], [30, 20], [24, 46]],
+  [[34, 66], [44, 86], [54, 104]],
+  [[66, 138], [60, 156], [40, 168]],
+  [[30, 174], [22, 190], [14, 204]],
+  [[12, 230], [26, 250], [52, 266]],
+  [[-4, 224], [-20, 250], [-34, 280], [-40, 300]],
+];
+export const TRAILS = [
+  { pts: [[104, 112], [80, 112], [50, 112], [20, 112], [-20, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
+  { pts: [[50, 112], [52, 128], [48, 142]], kind: 'dirt' },                            // Weg zur Hütte
+  { pts: [[44, 156], [40, 162], [34, 166]], kind: 'board' },                           // Steg zum kleinen See
+  { pts: [[80, 112], [76, 90], [60, 70], [38, 60]], kind: 'dirt' },
+  { pts: [[20, 112], [18, 140], [16, 170], [14, 200]], kind: 'dirt' },
+  { pts: [[30, 208], [44, 200], [60, 196], [80, 198]], kind: 'board' },
 ];
 
 /** Deterministischer Zufall, damit die Stadt bei jedem Start gleich aussieht */

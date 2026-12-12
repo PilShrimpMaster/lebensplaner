@@ -9,7 +9,7 @@ export const AREAS = {
   privat:     { label: 'Privatleben', place: 'Coconut Grove & Little Havana', color: '#ffb547', file: 'privat', icon: 'Home' },
   sport:      { label: 'Sport',       place: 'Miami Beach',        color: '#ff4f8b', file: 'privat', icon: 'Dumbbell' },
   gesundheit: { label: 'Gesundheit',  place: 'Key Biscayne',       color: '#4fe3a1', file: 'privat', icon: 'HeartPulse' },
-  freundin:   { label: 'Freundin',    place: 'Haus deiner Freundin', color: '#ff8fab', file: 'privat', icon: 'Heart' },
+  freundin:   { label: 'Freundin',    place: 'Ritas Haus', color: '#ff8fab', file: 'privat', icon: 'Heart' },
 };
 export const AREA_KEYS = Object.keys(AREAS);
 
@@ -64,7 +64,7 @@ export const PLACES = [
   { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Downtown',       area: 'arbeit',     x: 236, y: 70 },
   { id: 'gables',   name: 'Coral Gables',    sub: 'Akademie',       area: 'schule',     x: 118, y: 200 },
   { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 240 },
-  { id: 'freundin', name: 'Haus deiner Freundin', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
+  { id: 'freundin', name: 'Rita', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
   { id: 'havana',   name: 'Little Havana',   sub: 'Café & Familie', area: 'privat',     x: 148, y: 112 },
   { id: 'beach',    name: 'Miami Beach',     sub: 'Strand & Gym',   area: 'sport',      x: 346, y: 72 },
   { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },
