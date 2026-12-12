@@ -31,7 +31,8 @@ const LINES = {
     'Fall abgeschlossen. Stempel drauf. Ein gutes Gefühl.',
     'Akte zu. Die Stadt ist ein kleines bisschen ordentlicher.',
     'Spur gesichert. So einfach ist das, wenn man es einfach macht.',
-    'Erledigt. Delgado wird nicken. Das ist bei ihr so etwas wie Applaus.',
+    'Erledigt. LaGuerta wird nicken. Das ist bei ihr so etwas wie Applaus.',
+    'Masuka wird behaupten, er hätte das schneller geschafft. Hat er nicht.',
     'Noch einer. Ich könnte mich daran gewöhnen.',
     'Sauber gearbeitet. Keine losen Enden.',
     'Und wieder ist ein Fall aus der Welt. Ich liebe dieses Geräusch, wenn der Stempel fällt.',
@@ -46,11 +47,13 @@ const LINES = {
   ],
   allDone: [
     'Alles erledigt. Die Stadt gehört heute mir.',
-    'Whiteboard sauber. Selbst Delgado hätte nichts auszusetzen.',
+    'Whiteboard sauber. Selbst LaGuerta hätte nichts auszusetzen.',
+    'Alles erledigt. Debra wird fragen, wie ich das gemacht habe.',
   ],
   suspicion: [
     'Die Kollegen schauen schon. Ein paar offizielle Fälle sind überfällig. Zeit, die Fassade zu pflegen.',
     'Auf meinem Schreibtisch liegt eine Notiz: „Wir müssen reden.“ Besser, ich arbeite die alten Akten ab.',
+    'Doakes beobachtet mich schon wieder. Ein paar überfällige Akten, und er findet einen Grund.',
   ],
   unrest: [
     'Ich spüre es wieder. Meine eigenen Ermittlungen liegen zu lange. Das lässt mich nicht los.',

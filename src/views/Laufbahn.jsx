@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Icon, Bar, useFx } from '../components/ui.jsx';
 import { summarize, BADGES, bestStreak, streak, episodeTitle } from '../logic/game.js';
-import { AREAS, COLLEAGUES, RANKS } from '../logic/world.js';
+import { AREAS, COLLEAGUES, RANKS, STAFF } from '../logic/world.js';
 import { fmtDate } from '../logic/dates.js';
 import { saveSettings, spendCoins } from '../db.js';
 
@@ -61,6 +61,13 @@ export default function Laufbahn({ log, settings }) {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section>
+        <div className="sec-head"><h2>Team der Station</h2><span className="muted small">Miami Metro Police Station</span></div>
+        <div className="staff">
+          {STAFF.map(p => <div key={p.id} className="staff-card"><span className="staff-init">{p.name.split(' ').map(x => x[0]).join('')}</span><div><b>{p.name}</b><span className="muted small">{p.role}</span></div></div>)}
         </div>
       </section>
 

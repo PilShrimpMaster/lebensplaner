@@ -192,9 +192,8 @@ function Boats() {
 }
 
 /** Miami Metro Police Station: weißer Wohnturm-Stil auf breitem Sockel, Marina davor */
-function Headquarters({ alarm, night }) {
+function Headquarters({ night }) {
   const [x, z] = w(PLACES[0].x, PLACES[0].y);
-  const red = useRef(), blue = useRef();
   const mats = useMemo(() => {
     const tower = windowMaterial([0, 4.6]); tower.color.set('#f4f6f8');
     const podium = windowMaterial([0, 3.2]); podium.color.set('#eef1f4');
@@ -204,10 +203,6 @@ function Headquarters({ alarm, night }) {
     mats.tower.userData.uniforms.uNight.value = night; mats.podium.userData.uniforms.uNight.value = night;
     mats.sign.color.set('#35e0ff').multiplyScalar(0.8 + night * 2.2); mats.lamp.color.set('#fff3c4').multiplyScalar(0.5 + night * 2.5);
   }, [night, mats]);
-  useFrame(({ clock }) => {
-    if (!alarm || !red.current) return; const on = Math.floor(clock.elapsedTime * 3) % 2;
-    red.current.emissiveIntensity = on ? 4 : 0.2; blue.current.emissiveIntensity = on ? 0.2 : 4;
-  });
   return (
     <group position={[x, 0.6, z]}>
       {/* Sockel: drei Etagen mit Fensterbändern, Front zum Wasser (Osten) */}
@@ -231,10 +226,6 @@ function Headquarters({ alarm, night }) {
       {/* Eingang zur Stadtseite */}
       <mesh position={[-0.82, 0.2, 0]}><boxGeometry args={[0.05, 0.4, 0.6]} /><meshStandardMaterial color="#1b2340" /></mesh>
       <mesh position={[-0.95, 0.42, 0]}><boxGeometry args={[0.3, 0.04, 0.8]} /><meshStandardMaterial color="#ffffff" /></mesh>
-      {alarm && <>
-        <mesh position={[0.7, 1.15, 0.5]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial ref={red} color="#ff2a2a" emissive="#ff2a2a" toneMapped={false} /></mesh>
-        <mesh position={[0.7, 1.15, -0.5]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial ref={blue} color="#2a6bff" emissive="#2a6bff" toneMapped={false} /></mesh>
-      </>}
     </group>
   );
 }
@@ -446,7 +437,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Containers data={containers} />
       <Cranes />
       <Marina />
-      <Headquarters alarm={alarm} night={m.night} />
+      <Headquarters night={m.night} />
       <StationMarina />
       <Landmarks night={m.night} />
       <HomeApartment night={m.night} />

@@ -20,7 +20,7 @@ export function usePromotion() {
     setTimeout(() => {
       playPromotion();
       showPromotion(promoted
-        ? { kicker: 'Beförderung', title: after.rank.title, sub: `Level ${after.level.level} erreicht. Lt. Delgado nickt anerkennend.` }
+        ? { kicker: 'Beförderung', title: after.rank.title, sub: `Level ${after.level.level} erreicht. Deputy Chief Matthews gratuliert persönlich.` }
         : { kicker: 'Level aufgestiegen', title: `Level ${after.level.level}`, sub: after.next ? `Noch ${after.next.min - after.level.level} Level bis „${after.next.title}“` : 'Ganz oben angekommen.' });
     }, delay);
   }, [showPromotion, toast]);

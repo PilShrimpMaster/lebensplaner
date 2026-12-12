@@ -37,12 +37,24 @@ export const RANKS = [
   { min: 20, title: 'Chef der Spurensicherung' },
 ];
 
+// Das Team der Miami Metro Police Station (vom Nutzer gewünscht, nur für den privaten Gebrauch)
+export const STAFF = [
+  { id: 'matthews', name: 'Thomas Matthews', role: 'Deputy Chief der Behörde' },
+  { id: 'laguerta', name: 'Maria LaGuerta', role: 'Captain der Mordkommission' },
+  { id: 'doakes', name: 'James Doakes', role: 'Sergeant der Mordkommission' },
+  { id: 'debra', name: 'Debra Morgan', role: 'Detective der Mordkommission' },
+  { id: 'batista', name: 'Angel Batista', role: 'Detective der Mordkommission' },
+  { id: 'quinn', name: 'Joey Quinn', role: 'Detective der Mordkommission' },
+  { id: 'masuka', name: 'Vince Masuka', role: 'Leiter der Forensik' },
+];
+const staff = id => STAFF.find(s => s.id === id);
+/** Wessen Vertrauen gewinnst du in welchem Lebensbereich? */
 export const COLLEAGUES = {
-  arbeit:     { name: 'Lt. Rosa Delgado', role: 'Vorgesetzte' },
-  schule:     { name: 'Dr. Nina Park', role: 'Laborleiterin' },
-  privat:     { name: 'Ramon', role: 'Café in Little Havana' },
-  sport:      { name: 'Coach Lena Ortiz', role: 'Rettungsschwimmerin' },
-  gesundheit: { name: 'Coach Lena Ortiz', role: 'Rettungsschwimmerin' },
+  arbeit:     staff('laguerta'),
+  schule:     staff('masuka'),
+  privat:     staff('debra'),
+  sport:      staff('batista'),
+  gesundheit: staff('quinn'),
 };
 
 // Orte auf der Stadtkarte (SVG-Koordinaten 0..400 x 0..300)

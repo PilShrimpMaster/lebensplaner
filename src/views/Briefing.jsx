@@ -57,7 +57,7 @@ export default function Briefing({ cases, log, settings, onOpen, onAdd, go }) {
         <Meter label="Verdachtsdruck" value={data.sus} color="linear-gradient(90deg,#ffb547,#ff4f5e)" hint="Steigt, wenn offizielle Fälle überfällig sind" />
         <Meter label="Innere Unruhe" value={data.unr} color="linear-gradient(90deg,#b18cff,#ff4f8b)" hint="Steigt, wenn private Ermittlungen liegen bleiben" />
       </section>
-      {data.sus >= 50 && <p className="note"><Icon name="MessageSquareWarning" size={16} /> {COLLEAGUES.arbeit.name}: „Wir sollten über deine offenen Akten reden.“</p>}
+      {data.sus >= 50 && <p className="note"><Icon name="MessageSquareWarning" size={16} /> Sgt. James Doakes: „Deine offenen Akten stapeln sich. Mir entgeht nichts.“</p>}
 
       <section>
         <div className="sec-head"><h2>Whiteboard: Fälle des Tages</h2><span className="muted">{data.due.length} fällig</span></div>
