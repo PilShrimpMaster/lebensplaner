@@ -50,10 +50,12 @@ export const BRIDGES = [
   { from: [248, 224], to: [304, 243], cars: 3 }, // Rickenbacker nach Key Biscayne
   { from: [248, 42], to: [345, 42], cars: 4 },   // Venetian Causeway über die Inselkette
   { from: [248, -14], to: [338, -14], cars: 4 }, // nördlicher Damm nach Miami Beach
+  { from: [252, 139], to: [266, 139], cars: 0 },  // Brücke nach Brickell Key
 ];
 
 // Kleine Inseln in der Biscayne Bay (Villen, Palmen, Stege)
 export const ISLANDS = [
+  { id: 'bkey', pts: [[264, 129], [279, 124], [293, 133], [291, 146], [276, 154], [265, 147]] }, // Brickell Key: Hochhaus-Insel vor Brickell
   { id: 'fisher', pts: [[300, 162], [312, 157], [326, 160], [330, 170], [318, 178], [302, 175]] },
 ];
 
@@ -87,13 +89,12 @@ export const CHANNELS = [
   [[12, 62], [-6, 92], [-22, 118], [-28, 128]],
   [[-30, 154], [-28, 180], [-8, 206]],
 ];
+/** Geheime Hütte am Nordufer des großen Sees im Süden der Everglades, mit Steg in den See */
+export const HUT = [5, 198];
 export const TRAILS = [
   { pts: [[97, 112], [80, 112], [50, 112], [20, 112], [-10, 112], [-40, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
-  { pts: [[50, 112], [52, 128], [48, 142]], kind: 'dirt' },                            // Weg zur Hütte
-  { pts: [[44, 156], [40, 162], [34, 166]], kind: 'board' },                           // Steg zum kleinen See
-  { pts: [[80, 112], [76, 90], [60, 70], [38, 60]], kind: 'dirt' },
-  { pts: [[20, 112], [18, 140], [16, 170], [14, 200]], kind: 'dirt' },
-  { pts: [[30, 208], [44, 200], [60, 196], [80, 198]], kind: 'board' },
+  { pts: [[8, 113.5], [6, 140], [2, 165], [4, 185], [5, 196]], kind: 'dirt' },                // Pfad von der Straße zur Hütte (kreuzt kein Wasser)
+  { pts: [[40, 110.5], [35, 96], [29, 82], [25, 69]], kind: 'board' },                         // Bohlenweg zum Aussichtspunkt am See
 ];
 
 /** Deterministischer Zufall, damit die Stadt bei jedem Start gleich aussieht */
@@ -119,8 +120,8 @@ const hex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toSt
 const KEYS = [ // Stunde, Himmel oben, Himmel unten, Wasser, Sonnenfarbe, Sonnenstärke, Umgebung, Nacht
   [0,  [8, 10, 30],   [46, 28, 90],   [16, 30, 70],   [140, 150, 255], 0.35, 0.55, 1],
   [5,  [14, 14, 50],  [90, 50, 110],  [22, 36, 80],   [180, 150, 255], 0.4,  0.55, 0.9],
-  [7,  [120, 185, 235],[255, 205, 180],[60, 150, 200], [255, 210, 160], 1.6,  0.9, 0.15],
-  [10, [110, 190, 240],[215, 236, 248],[58, 168, 216], [255, 244, 222], 2.4,  1.05, 0],
+  [7,  [120, 185, 235],[255, 205, 180],[40, 165, 190], [255, 210, 160], 1.6,  0.9, 0.15],
+  [10, [110, 190, 240],[215, 236, 248],[34, 182, 196], [255, 244, 222], 2.4,  1.05, 0],
   [16, [105, 182, 236],[220, 236, 246],[55, 160, 210], [255, 236, 200], 2.3,  1.0, 0],
   [19, [70, 40, 130], [255, 130, 100],[70, 70, 140],  [255, 150, 90],  1.6,  0.8, 0.35],
   [21, [24, 18, 64],  [150, 60, 130], [26, 36, 84],   [190, 140, 255], 0.5,  0.6, 0.85],

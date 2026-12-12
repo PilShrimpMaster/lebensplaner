@@ -101,7 +101,7 @@ function Skyline({ night }) {
   const setT = useMemo(() => ([y, h, d, c]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set(c); }, []);
   const setTrim = useMemo(() => ([y, h, d]) => { tmp.position.set(0, y, 0); tmp.quaternion.identity(); tmp.scale.set(d, h, d); tmpColor.set('#ffffff'); }, []);
   return (
-    <group position={[x, B0, z]}>
+    <group position={[x, B0, z]} scale={[1, 0.7, 1]}>
       <Instances items={glassItems} geometry={g.box} material={mats.glass} shadow set={setT} />
       <Instances items={trims} geometry={g.box} material={mats.plain} shadow set={setTrim} />
       <mesh position={[0, 0.15, 0]}><boxGeometry args={[1.2, 0.3, 1.2]} /><meshStandardMaterial color="#3b5a75" /></mesh>

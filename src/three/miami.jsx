@@ -17,29 +17,45 @@ function useNight(make, night) {
 }
 const glow = () => new THREE.MeshBasicMaterial({ toneMapped: false });
 
-/* ---------- Miami Tower: schlanker Turm mit dreistufiger, halbrunder Krone, die nachts die Farbe wechselt ---------- */
+/* ---------- Miami Tower: Turm mit D-förmigem Grundriss (halbrund zur Bucht), oben drei gestufte Halbrund-Etagen,
+ * deren runde Fassaden nachts in wechselnden Farben leuchten. Darunter ein breiter Parkhaus-Sockel. ---------- */
+function dShape(R, back) {
+  const s = new THREE.Shape();
+  s.moveTo(-back, -R); s.lineTo(0, -R); s.absarc(0, 0, R, -Math.PI / 2, Math.PI / 2, false); s.lineTo(-back, R); s.lineTo(-back, -R);
+  return s;
+}
+function dGeo(R, back, h) { const g = new THREE.ExtrudeGeometry(dShape(R, back), { depth: h, bevelEnabled: false, curveSegments: 10 }); g.rotateX(-Math.PI / 2); return g; }
 function MiamiTower({ night, lite }) {
   const [x, z] = reservedCenter('mtower');
-  const mat = useNight(() => { const m = windowMaterial([3.2, 5.4]); m.color.set('#e8edf2'); return m; }, night);
+  const body = useNight(() => { const m = windowMaterial([3.4, 5.6]); m.color.set('#eef2f6'); return m; }, night);
+  const garage = useNight(() => { const m = windowMaterial([4, 2.2]); m.color.set('#d9d6cf'); return m; }, night);
   const crown = useMemo(() => [glow(), glow(), glow()], []);
   useFrame(({ clock }) => {
-    const t = lite ? 0 : clock.elapsedTime * 0.12;
-    crown.forEach((m, i) => m.color.setHSL((t + i * 0.11) % 1, night > 0.3 ? 0.85 : 0.1, night > 0.3 ? 0.55 : 0.92).multiplyScalar(night > 0.3 ? 1.8 : 1));
+    const t = lite ? 0 : clock.elapsedTime * 0.1, on = night > 0.3;
+    crown.forEach((m, i) => m.color.setHSL((t + i * 0.12) % 1, on ? 0.85 : 0.05, on ? 0.55 : 0.93).multiplyScalar(on ? 1.8 : 1));
   });
-  const half = r => new THREE.CylinderGeometry(r, r, 0.3, 16, 1, false, 0, Math.PI);
-  const steps = useMemo(() => [half(0.4), half(0.31), half(0.22)], []);
+  const R = 0.36, BACK = 0.34, H = 3.1, TH = 0.34;
+  const G = useMemo(() => ({
+    body: dGeo(R, BACK, H),
+    tiers: [0, 1, 2].map(i => ({ shell: dGeo(R - i * 0.1, BACK, TH), glowR: R - i * 0.1 })),
+  }), []);
   return (
     <group position={[x, B0, z]}>
-      <Box p={[0, 0.03, 0]} s={[1.3, 0.06, 1.3]} c="#d6d3cc" receiveShadow />
-      <Box p={[0, 0.3, 0]} s={[1.1, 0.5, 1.05]} m={mat} castShadow />
-      <Box p={[0, 2.1, 0.05]} s={[0.8, 3.2, 0.62]} m={mat} castShadow />
-      <Box p={[0, 3.72, 0.05]} s={[0.84, 0.05, 0.66]} c="#ffffff" />
-      {steps.map((g, i) => (
-        <group key={i} position={[0, 3.9 + i * 0.3, 0.36 - i * 0.12]} rotation={[0, Math.PI, 0]}>
-          <mesh geometry={g} castShadow><meshStandardMaterial color="#f8fafc" flatShading /></mesh>
-          <mesh position={[0, 0.12, 0]} material={crown[i]}><cylinderGeometry args={[0.41 - i * 0.09, 0.41 - i * 0.09, 0.05, 16, 1, true, 0, Math.PI]} /></mesh>
-        </group>
-      ))}
+      <Box p={[0, 0.03, 0]} s={[1.3, 0.06, 1.3]} c="#cfcac1" receiveShadow />
+      <Box p={[-0.1, 0.33, 0]} s={[1.1, 0.6, 1.1]} m={garage} castShadow />
+      <Box p={[-0.1, 0.645, 0]} s={[1.12, 0.03, 1.12]} c="#f5f5f4" />
+      {/* Turm (halbrund nach Osten zur Bucht) */}
+      <mesh geometry={G.body} position={[0.05, 0.66, 0]} material={body} castShadow />
+      {G.tiers.map((t, i) => {
+        const y = 0.66 + H + i * TH;
+        return (
+          <group key={i} position={[0.05, y, 0]}>
+            <mesh geometry={t.shell} castShadow><meshStandardMaterial color="#f8fafc" flatShading /></mesh>
+            <mesh position={[0, TH - 0.07, 0]} material={crown[i]}><cylinderGeometry args={[t.glowR + 0.005, t.glowR + 0.005, 0.07, 24, 1, true, 0, Math.PI]} /></mesh>
+          </group>
+        );
+      })}
+      <mesh position={[-0.15, 0.66 + H + 3 * TH + 0.12, 0]}><boxGeometry args={[0.01, 0.24, 0.01]} /><meshStandardMaterial color="#9ca3af" /></mesh>
     </group>
   );
 }

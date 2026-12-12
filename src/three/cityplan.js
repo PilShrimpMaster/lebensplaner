@@ -1,7 +1,7 @@
 // Stadtplan der 3D-Stadt: Straßenraster, Grundstücke, abwechslungsreiche Gebäude und Bäume.
 // Jedes Gebäude steht auf einem eigenen Grundstück innerhalb eines Blocks. Blöcke liegen zwischen
 // den Straßen, daher steht nichts auf der Straße und nichts ineinander.
-import { LAND, GLADES, BRIDGES, ISLANDS, LAKES, CHANNELS, TRAILS, S, w, rng, gladesEdge } from './world3d.js';
+import { LAND, GLADES, BRIDGES, ISLANDS, LAKES, CHANNELS, TRAILS, HUT, S, w, rng, gladesEdge } from './world3d.js';
 
 /* ---------- Küsten als Polygone (dieselbe Catmull-Rom-Kurve wie die 3D-Extrusion) ---------- */
 function catmull(p0, p1, p2, p3, t) {
@@ -127,6 +127,11 @@ export const ROADS = [
 export const CURVES = [
   { pts: [[178, 166], [192, 178], [206, 194], [220, 212]], wd: 2.8 },
   { pts: [[136, 154], [128, 166], [119, 180], [112, 196]], wd: 2.6 },
+  // geschwungene Wohnstraßen, damit nicht alles im Raster liegt
+  { pts: [[108, 238], [124, 247], [142, 244], [158, 252], [172, 266], [186, 272]], wd: 2.4 },
+  { pts: [[110, -40], [128, -25], [146, -19], [164, -5], [178, 6]], wd: 2.4 },
+  { pts: [[108, 302], [128, 289], [150, 293], [172, 283], [190, 290]], wd: 2.4 },
+  { pts: [[150, 40], [160, 56], [158, 74], [168, 90], [178, 98]], wd: 2.4 },
 ];
 // Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
 export const PLAZA = [221, 57, 247, 83];
@@ -293,6 +298,38 @@ function tower(P, x, z, fw, fd, H, r) {
   if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.035, 0.5 + r() * 0.5, 0.035, '#9ca3af']);
 }
 
+/** Schlanker Wohnturm wie in Downtown/Brickell: weiß mit Balkonbändern, türkises Glas mit weißen Kanten oder runder Glasturm */
+const WHITE = ['#ffffff', '#f8f6f1', '#f3f4f6', '#fbf7ee'];
+function slimTower(P, x, z, fw, fd, H, r, podium = false) {
+  let y0 = B0;
+  if (podium) { // Parkhaus-/Laden-Sockel über die ganze Fläche
+    const pw = fw + 0.18, pd = fd + 0.18;
+    P.push(['sf', x, B0, z, pw, FLOOR, pd, '#eef1f4'], ['hw', x, B0 + FLOOR, z, pw, FLOOR * 2, pd, '#e7e5e0']);
+    flatRoof(P, x, B0 + FLOOR * 3, z, pw, pd, r, '#ffffff', false);
+    P.push(['bx', x + pw * 0.3, B0 + FLOOR * 3 + 0.02, z + pd * 0.3, pw * 0.22, 0.012, pd * 0.22, '#5fd4e6']); // Pool auf dem Sockel
+    y0 = B0 + FLOOR * 3 + 0.02;
+  } else { P.push(['sf', x, B0, z, fw, FLOOR, fd, '#eef1f4']); band(P, x, B0 + FLOOR, z, fw, fd, '#ffffff', 0.04, 0.08); y0 = B0 + FLOOR + 0.04; }
+  const body = Math.max(FLOOR * 4, Math.round((H - (y0 - B0)) / FLOOR) * FLOOR), top = y0 + body, st = r();
+  if (st < 0.42) { // weißer Wohnturm mit umlaufenden Balkonen
+    P.push(['tw', x, y0, z, fw * 0.94, body, fd * 0.94, pick(r, WHITE)]);
+    for (let k = 1; k < body / FLOOR; k++) band(P, x, y0 + k * FLOOR - 0.012, z, fw * 0.94, fd * 0.94, '#ffffff', 0.024, 0.045);
+    P.push(['gt', x + fw * 0.2, y0, z + fd * 0.47, fw * 0.36, body, 0.02, '#ffffff']); // Glasstreifen an der Front
+  } else if (st < 0.78) { // türkises Glas mit weißen Kanten
+    P.push(['gt', x, y0, z, fw, body, fd, '#ffffff']);
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) P.push(['bx', x + sx * (fw / 2 - 0.02), y0, z + sz * (fd / 2 - 0.02), 0.06, body, 0.06, '#ffffff']);
+    for (let k = 6; k < body / FLOOR; k += 6) band(P, x, y0 + k * FLOOR - 0.015, z, fw, fd, '#ffffff', 0.03, 0.03);
+  } else { // runder Glasturm
+    const d = Math.min(fw, fd);
+    P.push(['ct', x, y0, z, d, body, d, '#ffffff']);
+    for (let k = 4; k < body / FLOOR; k += 4) P.push(['cy', x, y0 + k * FLOOR - 0.015, z, d * 1.05, 0.03, d * 1.05, '#ffffff']);
+    P.push(['cy', x, top, z, d * 1.06, 0.07, d * 1.06, '#ffffff'], ['cy', x, top + 0.07, z, d * 0.55, 0.16, d * 0.55, '#e5e7eb']);
+    return;
+  }
+  flatRoof(P, x, top, z, fw, fd, r, '#ffffff');
+  if (r() < 0.5) P.push(['bx', x, top + 0.025, z, fw * 0.5, 0.22, fd * 0.5, '#f8fafc'], ['bx', x, top + 0.245, z, fw * 0.54, 0.03, fd * 0.54, '#ffffff']); // Krone
+  else P.push(['bx', x, top + 0.025, z, fw * 0.36, 0.16, fd * 0.36, '#dfe3e8']);
+}
+
 /* ---------- Industriegebiet ---------- */
 const IND_WALL = ['#cfd6de', '#b8c4cf', '#e2dccf', '#a9b8c6', '#d9d4c7', '#c7cfc3'];
 const IND_ROOF = ['#7b8794', '#8f9aa6', '#6b7785', '#a0a9b3'];
@@ -382,7 +419,7 @@ function scatter(r, n, cx, cz, half, minD, put) {
 }
 
 /* ---------- Bezirke ---------- */
-const DIST = [['industry', 214, -52, 36], ['downtown', 234, 104, 28], ['downtown', 238, 136, 16], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
+const DIST = [['industry', 214, -52, 36], ['downtown', 236, 104, 32], ['downtown', 240, 142, 24], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
 const district = (x, y) => (DIST.find(([, cx, cy, rr]) => Math.hypot(x - cx, y - cy) < rr) || ['suburb'])[0];
 
 /* ---------- Miami Beach ---------- */
@@ -462,19 +499,25 @@ export function buildCity() {
     if (d === 'industry') {
       industrial(parts, X, Z, I, r, trees);
     } else if (d === 'downtown') {
-      const dd = Math.min(Math.hypot(cx - 234, cy - 104), Math.hypot(cx - 238, cy - 136) + 6);
-      let hMax = 2.5 + 7 * Math.max(0, 1 - dd / 30);
-      // Sichtachse auf die Police Station freihalten (Kamera schaut von Süden)
-      if (cx > 220 && cx < 252 && cy > 84 && cy < 130) hMax = Math.min(hMax, cy < 112 ? 2.6 : 4.5);
-      if (r() < 0.6) {
+      // Dichte Skyline wie Downtown/Brickell: viele schlanke, hohe Türme in Weiß und Türkisglas
+      const dd = Math.min(Math.hypot(cx - 236, cy - 104), Math.hypot(cx - 240, cy - 142) + 2);
+      let hMax = 3 + 7.5 * Math.max(0, 1 - dd / 36);
+      if (cx > 220 && cx < 252 && cy > 84 && cy < 100) hMax = Math.min(hMax, 3.2); // Blick auf die Police Station freihalten
+      const q = r(), half = I / 2;
+      if (q < 0.2) {
+        const f = I - 0.36;
+        slimTower(parts, X, Z, f * 0.72, f * 0.62, hMax * (0.75 + r() * 0.25), r, true);
+      } else if (q < 0.7) {
+        const alongX = r() < 0.5;
+        for (const s2 of [-1, 1]) {
+          const lx = alongX ? X + s2 * half / 2 : X, lz = alongX ? Z : Z + s2 * half / 2;
+          slimTower(parts, lx, lz, (alongX ? half : I * 0.8) - 0.16, (alongX ? I * 0.8 : half) - 0.16, hMax * (0.55 + r() * 0.45), r);
+        }
+      } else if (q < 0.88) {
+        for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) slimTower(parts, X + sx * half / 2, Z + sz * half / 2, half - 0.16, half - 0.16, hMax * (0.45 + r() * 0.5), r);
+      } else {
         const f = I - 0.16 - r() * 0.2;
         tower(parts, X, Z, f, f * (0.75 + r() * 0.25), hMax * (0.5 + r() * 0.5), r);
-      } else {
-        const alongX = r() < 0.5, half = I / 2;
-        for (const s of [-1, 1]) {
-          const lx = alongX ? X + s * half / 2 : X, lz = alongX ? Z : Z + s * half / 2;
-          tower(parts, lx, lz, (alongX ? half : I) - 0.14, (alongX ? I : half) - 0.14, hMax * (0.35 + r() * 0.5), r);
-        }
       }
     } else if (d === 'midrise') {
       const n = r() < 0.5 ? 2 : 4, half = I / 2;
@@ -536,6 +579,12 @@ export function buildCity() {
       const mx = (x + x2) / 2, my = (y + y2) / 2;
       if (!urban(x, y, 0.5) || !urban(x2, y2, 0.5) || !urban(mx, my, 1)) continue;
       if (KEEP.some(k => inRect(k, mx, my)) || onMajor(mx, my)) continue;
+      // In Wohngebieten fallen manche Nebenstraßen weg: größere, unterschiedlich lange Blöcke mit grünem Durchgang
+      const dz = district(mx, my), rs = rng(7000 + (i + 10) * 131 + (j + 20) * 17 + (x2 > x ? 1 : 0));
+      if ((dz === 'suburb' || dz === 'gables' || dz === 'grove') && built.has(n1) && built.has(n2) && rs() < 0.3) {
+        for (const t of [0.25, 0.75]) { const [px, pz] = w(x + (x2 - x) * t, y + (y2 - y) * t); rs() < 0.5 ? tree(trees, px, pz, rs, 0.16 + rs() * 0.08) : palm(palms, px, pz, rs, 0.7 + rs() * 0.3); }
+        continue;
+      }
       const ext = ST / 2;
       const sx0 = Math.min(x, x2) - ext, sx1 = Math.max(x, x2) + ext, sy0 = Math.min(y, y2) - ext, sy1 = Math.max(y, y2) + ext;
       // Straße, die tief in eine freie Fläche (Wohnung, Stadion, Vorplatz) hineinragt, entfällt
@@ -562,6 +611,13 @@ export function buildCity() {
     const r = rng(121), P = polys();
     ISLANDS.forEach((isl, n) => {
       const poly = P.islands[n];
+      if (isl.id === 'bkey') { // dicht stehende weiße Wohntürme, dazwischen Palmen
+        for (const [mx, my, h] of [[270, 136, 4.6], [279, 131, 5.4], [287, 138, 4.2], [277, 143, 3.6], [270, 146, 3.0], [284, 146, 3.2]]) {
+          const [x, z] = w(mx, my); slimTower(parts, x, z, 0.5 + r() * 0.12, 0.42 + r() * 0.1, h, r);
+        }
+        for (const [mx, my] of [[266, 132], [274, 127], [290, 135], [289, 143], [280, 150], [268, 141], [273, 151]]) { const [x, z] = w(mx, my); palm(palms, x, z, r, 0.8 + r() * 0.3); }
+        return;
+      }
       for (let my = -10; my <= 200; my += 4.2) for (let mx = 260; mx <= 340; mx += 4.6) {
         if (!ring(mx, my, 2.4).every(([a, b]) => inPoly(poly, a, b))) continue;
         if (isl.id.startsWith('ven') && Math.abs(my - 42) < 4.2) { if (r() < 0.5) { const [x, z] = w(mx, my + (my < 42 ? -2.6 : 2.6)); palm(palms, x, z, r, 0.7 + r() * 0.3); } continue; }
@@ -622,7 +678,7 @@ export function buildCity() {
     const coastal = P.main.filter(([x]) => x < 175);
     for (let k = 0; k < 2600; k++) {
       const x = -80 + r() * 260, y = -110 + r() * 470;
-      if (!inMain(x, y) || (x > 100 && !inGlades(x, y)) || Math.hypot(x - 48, y - 150) < 9) continue;
+      if (!inMain(x, y) || (x > 100 && !inGlades(x, y)) || Math.hypot(x - HUT[0], y - HUT[1] - 4) < 9) continue;
       if (P.lakes.some(l => inPoly(l, x, y)) || GLADE_LINES.some(([line, d]) => distLine(line, x, y) < d)) continue;
       const dc = distLine(coastal, x, y); if (dc < 1.6) continue;
       const [wx, wz] = w(x, y);
@@ -678,7 +734,7 @@ function gladesFlora(parts, overStreet, palms) {
   const at = (x, y) => { const i = Math.floor((x - X0) / CELL), j = Math.floor((y - Y0) / CELL); return i < 0 || j < 0 || i >= NX || j >= NY ? 0 : grid[i * NY + j]; };
   const ponds = [];
   const wet = (x, y, m) => P.lakes.some(l => inPoly(l, x, y)) || ponds.some(p => inPoly(p, x, y)) || lines.some(c => distLine(c, x, y) < 2.4 + m);
-  const busy = (x, y, m) => wet(x, y, m) || trails.some(l => distLine(l, x, y) < 2.2 + m) || Math.hypot(x - 48, y - 150) < 10;
+  const busy = (x, y, m) => wet(x, y, m) || trails.some(l => distLine(l, x, y) < 2.2 + m) || Math.hypot(x - HUT[0], y - HUT[1] - 4) < 9;
   const open = (x, y, m = 0) => at(x, y) === 2 && !busy(x, y, m);
   const centers = [], far = (x, y, d) => centers.every(([a, b]) => Math.hypot(a - x, b - y) > d);
 
@@ -715,7 +771,7 @@ function gladesFlora(parts, overStreet, palms) {
   // Kiefern-Felsland mit Sägepalmen: Übergang zwischen Stadt und Everglades
   const KEEPR = KEEP;
   const pines = [], palmetto = [];
-  const solids = parts.filter(p => ['tw', 'gl', 'sf', 'hw', 'tc', 'iw', 'cy', 'bx'].includes(p[0]) && p[2] <= B0 + 0.04);
+  const solids = parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy', 'bx'].includes(p[0]) && p[2] <= B0 + 0.04);
   const clearCity = (x, y) => {
     if (!inMain(x, y) || wet(x, y, 0.5) || trails.some(l => distLine(l, x, y) < 2.4) || KEEPR.some(k => inRect(k, x, y))) return false;
     const [wx, wz] = w(x, y);
@@ -761,7 +817,7 @@ function gladesFlora(parts, overStreet, palms) {
 /* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
 /** Grundflächen aller Gebäude (Welteinheiten) für Kollisionen: [x, z, halbeBreite, halbeTiefe] */
 export function buildingSolids(city) {
-  const out = city.parts.filter(p => ['tw', 'gl', 'sf', 'hw', 'tc', 'iw', 'cy'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
+  const out = city.parts.filter(p => ['tw', 'gl', 'gt', 'ct', 'sf', 'hw', 'tc', 'iw', 'cy'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
   const [hx, hz] = w(236, 70); out.push([hx, hz, 0.84, 1.64]); // Police Station (Sockel)
   // Wahrzeichen und besondere Häuser (Welteinheiten, grob)
   const [ax, az] = reservedCenter('home');
@@ -774,7 +830,7 @@ export function buildingSolids(city) {
   for (const k of ['campus', 'skyline']) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, 0.62, 0.62]); }
   const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.55, 1.36, 0.14]);
   const [kx, kz] = w(...CLINIC); out.push([kx, kz, 0.36, 0.36]);
-  const [gx, gz] = w(48, 150); out.push([gx, gz, 0.75, 0.6]);
+  const [gx, gz] = w(...HUT); out.push([gx, gz, 0.32, 0.28]);
   return out;
 }
 
@@ -858,6 +914,45 @@ export function majorCrossings() {
 
 /** Flache Strände: Küstenabschnitte, an denen der Sand flach ins Wasser läuft.
  * Liefert Läufe von [x, y, nx, ny] (Kartenpunkte, Normale zeigt aufs Wasser). */
+const BEACH_PICK = p => [
+    [p.beach, (x, y) => x > beachAt(y, 0.55) && y > -96 && y < 196],
+    [p.key, (x, y) => y > 250 || x > 336],
+    [p.main, (x, y) => y > 258 && y < 300 && x > 200],
+    [p.main, (x, y) => y > -50 && y < 10 && x > 240],
+  ];
+/** Uferabschnitte ohne Sandstrand, je mit eigener Gestaltung: Kaimauer mit Promenade (Stadt), Steinschüttung, Mangroven-Schlick.
+ *  Liefert Läufe [{ type, pts: [[x, y, nx, ny, s]] }] */
+export function coastRuns() {
+  const p = polys(), beach = BEACH_PICK(p);
+  const isBeach = (poly, x, y) => beach.some(([bp, ok]) => bp === poly && ok(x, y));
+  const typeOf = (name, x, y) => {
+    if (name === 'bkey') return 'wall';
+    if (name === 'beach') return 'wall';          // Buchtseite von Miami Beach
+    if (name === 'key' || name === 'fisher') return 'rocks';
+    if (x < 172) return 'mangrove';
+    if (y < -84 && x > 189 && x < 263) return null; // unter dem Hafen
+    return (x > 236 && y > -30 && y < 230) ? 'wall' : 'rocks';
+  };
+  const sets = [['main', p.main], ['beach', p.beach], ['key', p.key], ...ISLANDS.map((isl, i) => [isl.id, p.islands[i]])];
+  const runs = [];
+  for (const [name, poly] of sets) {
+    const L = poly.length; let cur = null, s = 0;
+    const flush = () => { if (cur && cur.pts.length > 2) runs.push(cur); cur = null; };
+    for (let i = 0; i <= L; i++) {
+      const k = i % L, [x, y] = poly[k];
+      if (i) s += Math.hypot(x - poly[(k - 1 + L) % L][0], y - poly[(k - 1 + L) % L][1]);
+      const t = isBeach(poly, x, y) ? null : typeOf(name, x, y);
+      const a = poly[(k - 1 + L) % L], b = poly[(k + 1) % L];
+      let nx = b[1] - a[1], ny = -(b[0] - a[0]); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      if (inPoly(poly, x + nx * 2, y + ny * 2)) { nx = -nx; ny = -ny; }
+      const pt = [x, y, nx, ny, s];
+      if (!cur || cur.type !== t) { const last = cur && cur.pts[cur.pts.length - 1]; flush(); if (t) cur = { type: t, pts: last ? [last, pt] : [pt] }; }
+      else cur.pts.push(pt);
+    }
+    flush();
+  }
+  return runs;
+}
 export function beachRuns() {
   const p = polys();
   const pick = [

@@ -5,8 +5,8 @@ import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
-import { LAND, GLADES, BRIDGES, ISLANDS, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
-import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, roadGraph, docks } from './cityplan.js';
+import { LAND, GLADES, BRIDGES, ISLANDS, HUT, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
+import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, coastRuns, roadGraph, docks } from './cityplan.js';
 import { Glades } from './nature.jsx';
 import { Miami } from './miami.jsx';
 
@@ -27,13 +27,14 @@ function shapeFrom(points) {
 const SURF_CACHE = {};
 const EARTH = new THREE.MeshStandardMaterial({ color: '#c97a45', roughness: 1, flatShading: true });
 const surf = (kind, color) => SURF_CACHE[kind + color] || (SURF_CACHE[kind + color] = surfaceMaterial(kind, { color }));
-function Land({ points, color, height = 0.5, y = 0, kind = 'sand' }) {
+const CONCRETE = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.95, flatShading: true });
+function Land({ points, color, height = 0.5, y = 0, kind = 'sand', side = EARTH, bevel = true }) {
   const geo = useMemo(() => {
-    const g = new THREE.ExtrudeGeometry(shapeFrom(points), { depth: height, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 24 });
+    const g = new THREE.ExtrudeGeometry(shapeFrom(points), bevel ? { depth: height, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 24 } : { depth: height, bevelEnabled: false, curveSegments: 4 });
     g.rotateX(-Math.PI / 2);
     return g;
-  }, [points, height]);
-  return <mesh geometry={geo} position={[0, y, 0]} receiveShadow castShadow material={[surf(kind, color), EARTH]} />;
+  }, [points, height, bevel]);
+  return <mesh geometry={geo} position={[0, y, 0]} receiveShadow castShadow material={[surf(kind, color), side]} />;
 }
 
 const PART_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -45,6 +46,8 @@ function Buildings({ parts, night, shadow }) {
     tower: facadeMaterial({ dens: 3.2, win: [0.2, 0.8, 0.22, 0.8] }),
     glass: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04 }),
     round: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04, cyl: true }),
+    teal: facadeMaterial({ dens: 4.4, win: [0.06, 0.94, 0.12, 0.94], frame: 0, glass: '#5fb8bf', top: 0.03 }),
+    tealRound: facadeMaterial({ dens: 4.4, win: [0.06, 0.94, 0.12, 0.94], frame: 0, glass: '#6cc3c6', top: 0.03, cyl: true }),
     house: facadeMaterial({ dens: 2.4, win: [0.26, 0.74, 0.24, 0.76] }),
     ind: facadeMaterial({ dens: 3.2, floor: 0.34, top: 0.04, win: [0.12, 0.88, 0.66, 0.88], frame: 0.02, glass: '#486a86' }),
     shop: facadeMaterial({ dens: 2.1, floor: 0.24, top: 0, win: [0.07, 0.93, 0.08, 0.88], frame: 0.035, glass: '#3b5a75' }),
@@ -53,7 +56,7 @@ function Buildings({ parts, night, shadow }) {
     awning: surfaceMaterial('stripes', { roughness: 0.8 }),
   }), []);
   useEffect(() => {
-    for (const k of ['tower', 'glass', 'round', 'house', 'shop', 'ind']) mats[k].userData.uniforms.uNight.value = night;
+    for (const k of ['tower', 'glass', 'round', 'teal', 'tealRound', 'house', 'shop', 'ind']) mats[k].userData.uniforms.uNight.value = night;
     mats.neon.color.setScalar(0.85 + night * 1.8);
   }, [night, mats]);
   const by = useMemo(() => { const o = {}; for (const p of parts) (o[p[0]] ||= []).push(p); return o; }, [parts]);
@@ -62,6 +65,8 @@ function Buildings({ parts, night, shadow }) {
       <Instances items={by.tw || []} geometry={g.box} material={mats.tower} shadow={shadow} set={setPart} />
       <Instances items={by.tc || []} geometry={g.cyl} material={mats.round} shadow={shadow} set={setPart} />
       <Instances items={by.gl || []} geometry={g.box} material={mats.glass} shadow={shadow} set={setPart} />
+      <Instances items={by.gt || []} geometry={g.box} material={mats.teal} shadow={shadow} set={setPart} />
+      <Instances items={by.ct || []} geometry={g.cyl} material={mats.tealRound} shadow={shadow} set={setPart} />
       <Instances items={by.sf || []} geometry={g.box} material={mats.shop} shadow={shadow} set={setPart} />
       <Instances items={by.iw || []} geometry={g.box} material={mats.ind} shadow={shadow} set={setPart} />
       <Instances items={by.cy || []} geometry={g.cyl} material={mats.plain} shadow={shadow} set={setPart} />
@@ -246,6 +251,41 @@ function BeachSlopes() {
   return <mesh geometry={geo} material={mat} receiveShadow />;
 }
 
+/** Ufer ohne Strand: Kaimauer mit Promenade und Brüstung (Stadt), Steinschüttung, Mangroven-Schlick. Die Böschungen
+ *  decken die steile Kante des Landsockels ab, damit Land und Wasser weicher und abwechslungsreicher ineinander übergehen. */
+const COAST_ROWS = {
+  wall: [[-0.8, 0.662, '#d9d5cc'], [2.1, 0.662, '#cfcac0'], [2.1, 0.705, '#f4f4f2'], [2.4, 0.705, '#f4f4f2'], [2.4, 0.66, '#b9b3a8'], [2.42, 0.15, '#8f8a80']],
+  rocks: [[-1.6, 0.657, '#8fae5c'], [0.5, 0.653, '#9fb070'], [2.4, 0.57, '#b1a895'], [4.6, 0.4, '#99917f'], [7, 0.24, '#827b6e'], [9.2, 0.1, '#6a655c']],
+  mangrove: [[-1.6, 0.657, '#7b8a4c'], [0.5, 0.653, '#7d8650'], [3.2, 0.53, '#8a7d55'], [7, 0.34, '#7a6f4c'], [10.5, 0.18, '#5f6448'], [13.5, 0.07, '#4c5a48']],
+};
+function CoastSlopes() {
+  const geo = useMemo(() => {
+    const pos = [], col = [], idx = [], c = new THREE.Color();
+    for (const run of coastRuns()) {
+      const rows = COAST_ROWS[run.type], R = rows.length, base = pos.length / 3, n = run.pts.length, wall = run.type === 'wall';
+      run.pts.forEach(([x, y, nx, ny, s], i) => {
+        const v = wall ? 1 : 0.75 + 0.35 * Math.sin(s * 0.13) + 0.2 * Math.sin(s * 0.41 + 1); // Breite schwankt: mal flach, mal steiler
+        for (const [d, h, cc] of rows) {
+          const dd = d > 1.5 && !wall ? 1.5 + (d - 1.5) * v : d;
+          const [wx, wz] = w(x + nx * dd, y + ny * dd);
+          pos.push(wx, h + (wall || d < 1 ? 0 : 0.015 * Math.sin(s * 0.7 + d)), wz);
+          c.set(cc).offsetHSL(0, 0, wall ? 0 : 0.03 * Math.sin(s * 0.9 + d * 2)); col.push(c.r, c.g, c.b);
+        }
+      });
+      for (let i = 0; i < n - 1; i++) for (let k = 0; k < R - 1; k++) { const a = base + i * R + k, b = a + 1, d = a + R, e = d + 1; idx.push(a, d, b, b, d, e); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    g.computeVertexNormals();
+    const P = g.attributes.position, I = g.index.array, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let t = 0; t < I.length; t += 3) { A.fromBufferAttribute(P, I[t]); B.fromBufferAttribute(P, I[t + 1]); C.fromBufferAttribute(P, I[t + 2]); if (B.sub(A).cross(C.sub(A)).y < -1e-6) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const mat = useMemo(() => surfaceMaterial('sand', { color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), []);
+  return <mesh geometry={geo} material={mat} receiveShadow />;
+}
+
 /** Steine an den Küsten (wie bei einem Diorama) */
 function CoastRocks() {
   const data = useMemo(() => {
@@ -310,13 +350,27 @@ function Props() {
   );
 }
 
-function Containers({ data }) {
+/** Wellblech-Textur für Container: senkrechte Sicken, Rahmen und Türbeschläge (wird mit der Farbe je Container multipliziert) */
+let CONTAINER_TEX;
+function containerTexture() {
+  if (CONTAINER_TEX) return CONTAINER_TEX;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, 256, 64);
+  for (let x = 6; x < 250; x += 6) { g.fillStyle = '#ffffff'; g.fillRect(x, 4, 2, 56); g.fillStyle = '#b8b8b8'; g.fillRect(x + 3, 4, 2, 56); }
+  g.strokeStyle = '#8a8a8a'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 60);
+  g.fillStyle = '#9a9a9a'; for (const x of [24, 36, 212, 224]) g.fillRect(x, 8, 2, 48); // Verriegelungsstangen
+  g.fillStyle = '#ffffff'; g.fillRect(100, 22, 56, 14); // Kennzeichnungsfeld
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; CONTAINER_TEX = t; return t;
+}
+export const CONTAINER = [0.62, 0.19, 0.24]; // gleiche Größe im Hafen und auf dem Schiff
+function Containers({ data, y0 = 0.68 }) {
   const ref = useRef();
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: containerTexture(), roughness: 0.65 }), []);
   useLayoutEffect(() => {
-    data.forEach(([x, z, stack, col], i) => { tmp.position.set(x, 0.75 + stack * 0.2, z); tmp.scale.set(0.62, 0.2, 0.24); tmp.rotation.set(0, 0, 0); tmp.updateMatrix(); ref.current.setMatrixAt(i, tmp.matrix); ref.current.setColorAt(i, tmpColor.set(col)); });
+    data.forEach(([x, z, stack, col, rot = 0], i) => { tmp.position.set(x, y0 + CONTAINER[1] / 2 + stack * (CONTAINER[1] + 0.006), z); tmp.scale.set(...CONTAINER); tmp.rotation.set(0, rot, 0); tmp.updateMatrix(); ref.current.setMatrixAt(i, tmp.matrix); ref.current.setColorAt(i, tmpColor.set(col)); });
     ref.current.instanceMatrix.needsUpdate = true; ref.current.instanceColor.needsUpdate = true;
-  }, [data]);
-  return <instancedMesh ref={ref} args={[null, null, data.length]} castShadow><boxGeometry /><meshStandardMaterial roughness={0.6} /></instancedMesh>;
+  }, [data, y0]);
+  return <instancedMesh ref={ref} args={[null, mat, data.length]} castShadow receiveShadow><boxGeometry /></instancedMesh>;
 }
 
 /** Brücke im Low-Poly-Stil: Fahrbahn mit Markierung, Gehwege, Geländer mit Pfosten, Pfeiler mit Querträgern, Laternen */
@@ -580,57 +634,122 @@ function Lighthouse({ night }) {
   );
 }
 
+/** Kleine Holzhütte auf Stelzen am großen See, Steg in den See und ein kleines Boot */
 function Hut({ glow }) {
-  const [x, z] = w(...(p => [p.x, p.y])(PLACES.find(q => q.id === 'glades')));
+  const [x, z] = w(...HUT);
+  const wood = '#7a5a3a', dark = '#5b4630', plank = '#9a7448';
+  const D0 = 0.36, D1 = 1.42; // Steg von der Hütte (Süden) bis in den See
   return (
-    <group position={[x, 0.5, z]}>
-      {[[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]].map(([a, b], i) => <mesh key={i} position={[a, 0.25, b]}><cylinderGeometry args={[0.05, 0.05, 0.6, 5]} /><meshStandardMaterial color="#5b4630" /></mesh>)}
-      <mesh position={[0, 0.85, 0]} castShadow><boxGeometry args={[1.4, 0.6, 1.1]} /><meshStandardMaterial color="#7a5a3a" /></mesh>
-      <mesh position={[0, 1.4, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[1.05, 0.6, 4]} /><meshStandardMaterial color="#4a3b2a" /></mesh>
-      <mesh position={[0.5, 0.95, 0.56]}><boxGeometry args={[0.25, 0.2, 0.02]} /><meshStandardMaterial color="#ffb347" emissive="#ffb347" emissiveIntensity={glow ? 2.5 : 0} toneMapped={false} /></mesh>
+    <group position={[x, 0.65, z]}>
+      {[[-0.2, -0.16], [0.2, -0.16], [-0.2, 0.16], [0.2, 0.16]].map(([a, b], i) => <mesh key={i} position={[a, 0.07, b]}><cylinderGeometry args={[0.018, 0.02, 0.16, 5]} /><meshStandardMaterial color={dark} /></mesh>)}
+      <mesh position={[0, 0.15, 0.04]} receiveShadow><boxGeometry args={[0.52, 0.025, 0.5]} /><meshStandardMaterial color={plank} /></mesh>
+      <mesh position={[0, 0.27, -0.03]} castShadow><boxGeometry args={[0.42, 0.22, 0.34]} /><meshStandardMaterial color={wood} flatShading /></mesh>
+      <mesh position={[0, 0.45, -0.03]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[0.34, 0.18, 4]} /><meshStandardMaterial color="#4a3b2a" flatShading /></mesh>
+      <mesh position={[0.1, 0.28, 0.141]}><boxGeometry args={[0.09, 0.07, 0.01]} /><meshStandardMaterial color="#ffb347" emissive="#ffb347" emissiveIntensity={glow ? 2.5 : 0.2} toneMapped={false} /></mesh>
+      <mesh position={[-0.09, 0.24, 0.141]}><boxGeometry args={[0.08, 0.16, 0.01]} /><meshStandardMaterial color="#3b2a1c" /></mesh>
+      {/* Steg */}
+      <mesh position={[-0.09, 0.12, (D0 + D1) / 2]} receiveShadow castShadow><boxGeometry args={[0.13, 0.02, D1 - D0]} /><meshStandardMaterial color={plank} /></mesh>
+      {Array.from({ length: 6 }, (_, i) => D0 + 0.1 + i * (D1 - D0 - 0.15) / 5).flatMap(t => [-0.15, -0.03].map(px => <mesh key={t + ',' + px} position={[px, 0.03, t]}><boxGeometry args={[0.02, 0.18, 0.02]} /><meshStandardMaterial color={dark} /></mesh>))}
+      {/* kleines Boot am Stegende */}
+      <group position={[0.06, 0.015, D1 - 0.22]} rotation={[0, Math.PI / 2 + 0.08, 0]}>
+        <mesh><boxGeometry args={[0.32, 0.05, 0.11]} /><meshStandardMaterial color="#e5e7eb" flatShading /></mesh>
+        <mesh position={[0.17, 0, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.078, 0.05, 0.078]} /><meshStandardMaterial color="#e5e7eb" flatShading /></mesh>
+        <mesh position={[0, 0.026, 0]}><boxGeometry args={[0.26, 0.004, 0.08]} /><meshStandardMaterial color="#64748b" /></mesh>
+        <mesh position={[-0.17, 0.04, 0]}><boxGeometry args={[0.04, 0.06, 0.04]} /><meshStandardMaterial color="#1f2937" /></mesh>
+      </group>
     </group>
   );
 }
 
-/** Containerbrücken an der Kaimauer: Portal mit vier Beinen, Ausleger über dem Wasser, Laufkatze */
+/** Balken zwischen zwei Punkten (für Kräne) */
+const BEAM_UP = new THREE.Vector3(0, 1, 0);
+function Beam({ a, b, t = 0.05, m }) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length();
+  const q = new THREE.Quaternion().setFromUnitVectors(BEAM_UP, d.normalize());
+  return <mesh position={A.clone().add(B).multiplyScalar(0.5)} quaternion={q} material={m} castShadow><boxGeometry args={[t, L, t]} /></mesh>;
+}
+/** Containerbrücken an der Kaimauer: Portal auf Schienen, Ausleger über das Schiff, A-Bock mit Abspannungen, Laufkatze mit Seilen */
+const QUAY_Y = 0.68;
 function Cranes() {
-  const M = useMemo(() => ({ red: new THREE.MeshStandardMaterial({ color: '#e5484d', flatShading: true }), dark: new THREE.MeshStandardMaterial({ color: '#3f4652' }), white: new THREE.MeshStandardMaterial({ color: '#f4f6f8' }) }), []);
-  return [206, 226, 246].map((cx, i) => {
-    const [x, z] = w(cx, -106.5);
-    return (
-      <group key={i} position={[x, 0.65, z]}>
-        {[[-0.32, -0.3], [0.32, -0.3], [-0.32, 0.3], [0.32, 0.3]].map(([a, b]) => <mesh key={a + '' + b} position={[a, 0.6, b]} material={M.red} castShadow><boxGeometry args={[0.07, 1.2, 0.07]} /></mesh>)}
-        {[-0.32, 0.32].map(a => <mesh key={a} position={[a, 0.55, 0]} material={M.red}><boxGeometry args={[0.05, 0.05, 0.66]} /></mesh>)}
-        {[-0.32, 0.32].map(a => <mesh key={'t' + a} position={[a, 1.22, -0.55]} material={M.red} castShadow><boxGeometry args={[0.07, 0.07, 2.1]} /></mesh>)}
-        <mesh position={[0, 1.22, 0.3]} material={M.red}><boxGeometry args={[0.7, 0.07, 0.07]} /></mesh>
-        <mesh position={[0, 1.22, -1.55]} material={M.red}><boxGeometry args={[0.7, 0.07, 0.07]} /></mesh>
-        <mesh position={[0, 1.42, 0.05]} material={M.white}><boxGeometry args={[0.36, 0.22, 0.3]} /></mesh>
-        <mesh position={[0, 1.15, -0.95 + i * 0.25]} material={M.dark}><boxGeometry args={[0.2, 0.08, 0.16]} /></mesh>
-        <mesh position={[0, 0.85, -0.95 + i * 0.25]} material={M.dark}><boxGeometry args={[0.006, 0.6, 0.006]} /></mesh>
-      </group>
-    );
-  });
+  const M = useMemo(() => ({ red: new THREE.MeshStandardMaterial({ color: '#e5484d', flatShading: true }), dark: new THREE.MeshStandardMaterial({ color: '#3f4652' }), white: new THREE.MeshStandardMaterial({ color: '#f4f6f8', flatShading: true }), rail: new THREE.MeshStandardMaterial({ color: '#6b7280' }) }), []);
+  const H = 1.1, SEA = -0.34, LAND_ = 0.34, X = 0.3, BOOM = H + 0.06, TIP = -1.75, BACK = 0.75, APEX = 1.75;
+  return (
+    <>
+      {[-0.34, 0.34].map(zz => { const [x0, z0] = w(198, -106.5), [x1] = w(254, -106.5); return <mesh key={zz} position={[(x0 + x1) / 2, QUAY_Y + 0.006, z0 + zz]} material={M.rail}><boxGeometry args={[x1 - x0, 0.012, 0.03]} /></mesh>; })}
+      {[206, 226, 246].map((cx, i) => {
+        const [x, z] = w(cx, -106.5), ty = -1.0 + i * 0.3;
+        return (
+          <group key={i} position={[x, QUAY_Y, z]}>
+            {/* Fahrwerk und Beine */}
+            {[-X, X].map(a => <mesh key={'s' + a} position={[a, 0.04, 0]} material={M.dark}><boxGeometry args={[0.1, 0.08, 0.8]} /></mesh>)}
+            {[-X, X].flatMap(a => [SEA, LAND_].map(b => <mesh key={a + ',' + b} position={[a, 0.08 + (H - 0.08) / 2, b]} material={M.red} castShadow><boxGeometry args={[0.07, H - 0.08, 0.07]} /></mesh>))}
+            {[-X, X].map(a => <mesh key={'m' + a} position={[a, 0.55, 0]} material={M.red}><boxGeometry args={[0.05, 0.05, LAND_ - SEA]} /></mesh>)}
+            {[SEA, LAND_].map(b => <mesh key={'q' + b} position={[0, H - 0.02, b]} material={M.red}><boxGeometry args={[2 * X + 0.07, 0.07, 0.07]} /></mesh>)}
+            {/* Ausleger: zwei Träger liegen auf dem Portal */}
+            {[-X, X].map(a => <mesh key={'b' + a} position={[a, BOOM + 0.035, (TIP + BACK) / 2]} material={M.red} castShadow><boxGeometry args={[0.06, 0.07, BACK - TIP]} /></mesh>)}
+            {[TIP + 0.03, 0, BACK - 0.03].map(b => <mesh key={'c' + b} position={[0, BOOM + 0.035, b]} material={M.red}><boxGeometry args={[2 * X, 0.05, 0.05]} /></mesh>)}
+            {/* A-Bock und Abspannseile */}
+            {[-X, X].map(a => <group key={'a' + a}>
+              <Beam a={[a, BOOM + 0.07, SEA]} b={[a, APEX, 0.05]} m={M.red} t={0.05} />
+              <Beam a={[a, BOOM + 0.07, LAND_]} b={[a, APEX, 0.05]} m={M.red} t={0.05} />
+              <Beam a={[a, APEX, 0.05]} b={[a, BOOM + 0.07, TIP + 0.05]} m={M.dark} t={0.012} />
+              <Beam a={[a, APEX, 0.05]} b={[a, BOOM + 0.07, BACK - 0.05]} m={M.dark} t={0.012} />
+            </group>)}
+            <mesh position={[0, APEX + 0.02, 0.05]} material={M.red}><boxGeometry args={[2 * X + 0.05, 0.05, 0.06]} /></mesh>
+            {/* Maschinenhaus auf dem Ausleger hinten, Kabine unter der Laufkatze */}
+            <mesh position={[0, BOOM + 0.07 + 0.1, BACK - 0.2]} material={M.white} castShadow><boxGeometry args={[2 * X + 0.06, 0.2, 0.3]} /></mesh>
+            <mesh position={[0, BOOM - 0.04, ty]} material={M.dark}><boxGeometry args={[0.24, 0.08, 0.16]} /></mesh>
+            <mesh position={[0.18, BOOM - 0.1, ty]} material={M.white}><boxGeometry args={[0.1, 0.09, 0.1]} /></mesh>
+            {[-0.06, 0.06].map(o => <mesh key={o} position={[o, BOOM - 0.08 - 0.3, ty]} material={M.dark}><boxGeometry args={[0.006, 0.6, 0.006]} /></mesh>)}
+            <mesh position={[0, BOOM - 0.7, ty]} material={M.dark}><boxGeometry args={[0.24, 0.03, 0.1]} /></mesh>
+          </group>
+        );
+      })}
+    </>
+  );
 }
 
-/** Containerschiff am Kai */
+/** Containerschiff am Kai: Rumpf mit spitzem Bug, rotes Unterwasserschiff, Brücke am Heck, Container in Originalgröße */
+function shipShape(L, B) {
+  const s = new THREE.Shape();
+  s.moveTo(-L / 2, -B / 2); s.lineTo(L / 2 - 0.7, -B / 2); s.quadraticCurveTo(L / 2 - 0.1, -B / 2, L / 2, 0); s.quadraticCurveTo(L / 2 - 0.1, B / 2, L / 2 - 0.7, B / 2);
+  s.lineTo(-L / 2, B / 2); s.quadraticCurveTo(-L / 2 - 0.12, 0, -L / 2, -B / 2);
+  return s;
+}
 function CargoShip() {
-  const [x, z] = w(226, -116.5);
-  const cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#f1f5f9'];
-  const boxes = useMemo(() => { const r = rng(808), out = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 3; j++) { const n = 1 + Math.floor(r() * 3); for (let k = 0; k < n; k++) out.push([-1.6 + i * 0.3, k, -0.2 + j * 0.2, cols[Math.floor(r() * cols.length)]]); } return out; }, []);
-  const g = geos();
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), []);
-  const set = useMemo(() => ([bx, k, bz, c]) => { tmp.position.set(bx, 0.34 + k * 0.16, bz); tmp.quaternion.identity(); tmp.scale.set(0.28, 0.16, 0.19); tmpColor.set(c); }, []);
+  const [x, z] = w(226, -117.5);
+  const L = 4.6, B = 0.86, DECK = 0.5;
+  const geo = useMemo(() => {
+    const hull = new THREE.ExtrudeGeometry(shipShape(L, B), { depth: DECK - 0.08, bevelEnabled: false }); hull.rotateX(-Math.PI / 2); hull.translate(0, 0.08, 0);
+    const bottom = new THREE.ExtrudeGeometry(shipShape(L + 0.012, B + 0.012), { depth: 0.18, bevelEnabled: false }); bottom.rotateX(-Math.PI / 2); bottom.translate(0, 0.07, 0);
+    const deck = new THREE.ShapeGeometry(shipShape(L - 0.04, B - 0.04)); deck.rotateX(-Math.PI / 2); deck.translate(0, DECK + 0.002, 0);
+    return { hull, bottom, deck };
+  }, []);
+  const boxes = useMemo(() => {
+    const r = rng(808), out = [], cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#f1f5f9', '#8338ec'];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const n = 1 + Math.floor(r() * 3); for (let k = 0; k < n; k++) out.push([-1.1 + i * 0.66, -0.26 + j * 0.26, k, cols[Math.floor(r() * cols.length)]]); }
+    return out.map(([bx, bz, k, c]) => [x + bx, z + bz, k, c]);
+  }, [x, z]);
   return (
-    <group position={[x, 0.3, z]}>
-      <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[4, 0.3, 0.75]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
-      <mesh position={[0, -0.02, 0]}><boxGeometry args={[4.02, 0.06, 0.77]} /><meshStandardMaterial color="#c2453b" /></mesh>
-      <mesh position={[2.2, 0.1, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.53, 0.3, 0.53]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
-      <mesh position={[0, 0.26, 0]}><boxGeometry args={[4, 0.02, 0.73]} /><meshStandardMaterial color="#8a6a4a" /></mesh>
-      <Instances items={boxes} geometry={g.box} material={mat} set={set} />
-      <mesh position={[-1.85, 0.5, 0]}><boxGeometry args={[0.32, 0.5, 0.66]} /><meshStandardMaterial color="#f4f6f8" flatShading /></mesh>
-      <mesh position={[-1.85, 0.66, 0]}><boxGeometry args={[0.34, 0.06, 0.7]} /><meshStandardMaterial color="#1e293b" /></mesh>
-      <mesh position={[-1.95, 0.85, 0]}><cylinderGeometry args={[0.06, 0.07, 0.25, 8]} /><meshStandardMaterial color="#e5484d" /></mesh>
-    </group>
+    <>
+      <group position={[x, 0, z]}>
+        <mesh geometry={geo.hull} castShadow><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
+        <mesh geometry={geo.bottom}><meshStandardMaterial color="#b83b33" flatShading /></mesh>
+        <mesh geometry={geo.deck} receiveShadow><meshStandardMaterial color="#6b7280" /></mesh>
+        <mesh position={[0.6, DECK - 0.1, B / 2 + 0.003]}><planeGeometry args={[1.2, 0.05]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+        {/* Back mit Reling am Bug */}
+        <mesh position={[L / 2 - 0.45, DECK + 0.05, 0]}><boxGeometry args={[0.5, 0.1, B - 0.12]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
+        {/* Brückenhaus am Heck */}
+        <mesh position={[-L / 2 + 0.38, DECK + 0.28, 0]} castShadow><boxGeometry args={[0.4, 0.56, B - 0.14]} /><meshStandardMaterial color="#f4f6f8" flatShading /></mesh>
+        <mesh position={[-L / 2 + 0.38, DECK + 0.6, 0]} castShadow><boxGeometry args={[0.36, 0.1, B + 0.06]} /><meshStandardMaterial color="#f4f6f8" flatShading /></mesh>
+        <mesh position={[-L / 2 + 0.585, DECK + 0.6, 0]}><boxGeometry args={[0.01, 0.05, B + 0.04]} /><meshStandardMaterial color="#1e293b" /></mesh>
+        {[0.16, 0.3, 0.44].map(yy => <mesh key={yy} position={[-L / 2 + 0.585, DECK + yy, 0]}><boxGeometry args={[0.01, 0.025, B - 0.2]} /><meshStandardMaterial color="#334155" /></mesh>)}
+        <mesh position={[-L / 2 + 0.22, DECK + 0.78, 0]}><boxGeometry args={[0.14, 0.24, 0.18]} /><meshStandardMaterial color="#e5484d" flatShading /></mesh>
+        <mesh position={[-L / 2 + 0.22, DECK + 0.91, 0]}><boxGeometry args={[0.145, 0.03, 0.185]} /><meshStandardMaterial color="#111827" /></mesh>
+        <mesh position={[-L / 2 + 0.4, DECK + 0.78, 0]}><boxGeometry args={[0.012, 0.25, 0.012]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
+      </group>
+      <Containers data={boxes} y0={DECK} />
+    </>
   );
 }
 
@@ -720,7 +839,7 @@ function FairClouds({ night }) {
 }
 
 /** Namen stehen immer direkt über ihrem Gebäude, egal ob Aufgaben fällig sind */
-export const labelHeight = place => (place.id === 'hq' ? 6.6 : place.id === 'beach' ? 3.35 : 2.2);
+export const labelHeight = place => ({ hq: 6.6, beach: 3.35, glades: 1.45 })[place.id] ?? 2.2;
 
 /** Projiziert die Ortsnamen jedes Bild auf den Bildschirm (ein gemeinsames DOM-Overlay statt vieler Portale) */
 function LabelProjector({ labels, stats }) {
@@ -843,12 +962,13 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={36} shadow-camera-bottom={-36} shadow-bias={-0.0004} shadow-normalBias={0.02} />
       <Water key={lite ? 'lite' : 'full'} color={m.water} night={m.night} onClick={() => onSelect(null)} lite={lite} />
       <Land points={LAND.mainland} color="#ffffff" kind="land" />
-      {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : '#a7d86f'} kind="grass" />)}
+      {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : i.id === 'bkey' ? '#c9c4b8' : '#a7d86f'} kind={i.id === 'bkey' ? 'paving' : 'grass'} />)}
       <Glades mangroves={city.mangroves} shadow={shadow} lite={lite} />
       <Land points={LAND.beach} color="#f1dca6" />
       <Land points={LAND.key} color="#eedaa6" />
       <BeachSlopes />
-      <Land points={LAND.port} color="#b9b6ae" kind="paving" />
+      <CoastSlopes />
+      <Land points={LAND.port} color="#b9b6ae" kind="paving" height={0.48} y={0.2} side={CONCRETE} bevel={false} />
       {BRIDGES.map((b, i) => <Bridge key={i} {...b} />)}
       <Streets streets={city.streets} minor={city.minor} parks={city.parks} curbs={city.curbs} />
       <Props />
