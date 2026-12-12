@@ -136,8 +136,9 @@ function Stadium({ night }) {
   const [x, z] = reservedCenter('stadium');
   const W = 2.5, D = 1.12, line = '#f8fafc', Y = 0.072;
   const L = ({ p, s }) => <Box p={[p[0], Y, p[1]]} s={[s[0], 0.004, s[1]]} c={line} />;
+  // etwas gestaucht und nach Süden versetzt, damit die Tribüne nicht auf die Straße ragt
   return (
-    <group position={[x, B0, z]}>
+    <group position={[x, B0, z + 0.1]} scale={[1, 1, 0.86]}>
       <Box p={[0, 0.03, 0]} s={[3.1, 0.06, 1.48]} c="#5aa95e" receiveShadow />
       {Array.from({ length: 10 }, (_, k) => <Box key={k} p={[-W / 2 + W / 20 + k * W / 10, 0.066, 0.12]} s={[W / 10, 0.006, D]} c={k % 2 ? '#3f9a4a' : '#4caf56'} />)}
       <L p={[0, 0.12 - D / 2]} s={[W, 0.018]} /><L p={[0, 0.12 + D / 2]} s={[W, 0.018]} />

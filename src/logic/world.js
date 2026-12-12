@@ -67,5 +67,5 @@ export const PLACES = [
   { id: 'stadium',  name: 'Fußballplatz',    sub: 'Sport',          area: 'sport',      x: 163, y: 175 },
   { id: 'key',      name: 'Key Biscayne',    sub: 'Klinik',         area: 'gesundheit', x: 318, y: 250 },
   { id: 'glades',   name: 'Everglades',      sub: 'Geheime Hütte',  area: null,         x: 48,  y: 150 },
-  { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 287, y: 126 },
+  { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 226, y: -98 },
 ];

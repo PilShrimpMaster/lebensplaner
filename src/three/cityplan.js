@@ -55,7 +55,8 @@ export const ROADS = [
   [220, 154, 220, 300, 2.8],
   [136, 154, 248, 154, 2.8],
   [220, 224, 248, 224, 2.8],   // Zufahrt Rickenbacker
-  [220, 126, 248, 126, 2.8],   // Zufahrt Hafen
+  [178, -84, 248, -84, 2.8],   // Hafenstraße am Nordrand
+  [220, -84, 220, -14, 2.8],   // Zufahrt Industriegebiet
   [178, 42, 248, 42, 2.8],     // Zufahrt Venetian Causeway
   [178, -14, 248, -14, 2.8],   // Zufahrt Nord-Damm
 ];
@@ -66,14 +67,15 @@ export const CURVES = [
 ];
 // Freiflächen: Hauptwache mit Vorplatz, Marina, Leuchtturm (Rechtecke in Kartenpunkten)
 export const PLAZA = [221, 57, 247, 83];
-export const PLAZA_GROUND = [220, 56, 248, 84];
+export const PLAZA_GROUND = [221.3, 57.5, 246.7, 82.7];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
 export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181] };
 export const WHEEL = [253, 117];
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
 export const TRACK = [318, 254];
-const KEEP = [PLAZA, [250, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
+export const PORT = [190, -112, 262, -86.2];
+const KEEP = [PORT, PLAZA, [250, 242, 266, 258], [326, 242, 342, 258], ...Object.values(RESERVED)];
 const inRect = ([x0, y0, x1, y1], x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 const hitsRect = ([x0, y0, x1, y1], a0, b0, a1, b1) => a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
 const onMajor = (x, y) => ROADS.some(([x1, y1, x2, y2]) => (x1 === x2 ? Math.abs(x - x1) < 0.1 && y >= y1 && y <= y2 : Math.abs(y - y1) < 0.1 && x >= x1 && x <= x2));
@@ -225,6 +227,68 @@ function tower(P, x, z, fw, fd, H, r) {
   if (H > 5.5 && r() < 0.6) P.push(['bx', x + (r() - 0.5) * 0.2, top, z, 0.035, 0.5 + r() * 0.5, 0.035, '#9ca3af']);
 }
 
+/* ---------- Industriegebiet ---------- */
+const IND_WALL = ['#cfd6de', '#b8c4cf', '#e2dccf', '#a9b8c6', '#d9d4c7', '#c7cfc3'];
+const IND_ROOF = ['#7b8794', '#8f9aa6', '#6b7785', '#a0a9b3'];
+/** Halle mit Rolltoren, Laderampe und flachem Satteldach */
+function warehouse(P, x, z, fw, fd, r, alongX) {
+  const H = 0.36 + r() * 0.2, wall = pick(r, IND_WALL), roof = pick(r, IND_ROOF);
+  P.push(['iw', x, B0, z, fw, H, fd, wall]);
+  P.push(alongX ? ['gab', x, B0 + H, z, fw + 0.04, 0.12, fd + 0.04, roof] : ['gab', x, B0 + H, z, fd + 0.04, 0.12, fw + 0.04, roof, Math.PI / 2]);
+  band(P, x, B0 + H - 0.03, z, fw, fd, '#f2994a', 0.03, 0.02); // farbiger Streifen unter dem Dach
+  const n = Math.max(2, Math.floor((alongX ? fw : fd) / 0.2)), along = alongX ? fw : fd;
+  for (const sd of [-1, 1]) for (let k = 0; k < n; k++) {
+    const o = -along / 2 + (k + 0.5) * along / n;
+    if (alongX) P.push(['bx', x + o, B0, z + sd * (fd / 2 + 0.004), along / n * 0.62, 0.22, 0.01, '#5b6472']);
+    else P.push(['bx', x + sd * (fw / 2 + 0.004), B0, z + o, 0.01, 0.22, along / n * 0.62, '#5b6472']);
+  }
+  if (alongX) P.push(['bx', x, B0, z + fd / 2 + 0.05, fw * 0.9, 0.05, 0.08, '#b8b2a7']); else P.push(['bx', x + fw / 2 + 0.05, B0, z, 0.08, 0.05, fd * 0.9, '#b8b2a7']);
+  for (let k = 0; k < 2; k++) P.push(['bx', x + (r() - 0.5) * fw * 0.5, B0 + H + 0.06, z + (r() - 0.5) * fd * 0.5, 0.08, 0.06, 0.08, '#d5d9de']); // Lüfter
+}
+/** Tanklager: runde Tanks mit Deckel und Rohrleitung */
+function tanks(P, x, z, I, r) {
+  const n = r() < 0.5 ? 2 : 3, R = I / (n + 0.6);
+  for (let k = 0; k < n; k++) {
+    const tx = x - I / 2 + R * 0.8 + k * (I - R * 1.6) / Math.max(1, n - 1), tz = z + (r() - 0.5) * 0.2, h = 0.4 + r() * 0.35;
+    P.push(['cy', tx, B0, tz, R, h, R, k % 2 ? '#e9edf1' : '#d6dce3'], ['cy', tx, B0 + h, tz, R * 1.04, 0.03, R * 1.04, '#f2994a'], ['cy', tx, B0 + h + 0.03, tz, R * 0.5, 0.05, R * 0.5, '#b7bec7']);
+  }
+  P.push(['bx', x, B0 + 0.12, z + 0.38, I * 0.9, 0.03, 0.03, '#9aa3ad'], ['bx', x, B0 + 0.06, z + 0.38, I * 0.9, 0.012, 0.012, '#9aa3ad']);
+}
+/** Fabrik mit Sheddach-Hallen und Schornstein */
+function factory(P, x, z, I, r) {
+  const fw = I - 0.12, fd = I * 0.62, H = 0.42, wall = pick(r, IND_WALL);
+  P.push(['iw', x, B0, z - I * 0.12, fw, H, fd, wall]);
+  for (let k = 0; k < 4; k++) { // Sheddach: schräge Dachreihen
+    const zz = z - I * 0.12 - fd / 2 + (k + 0.5) * fd / 4;
+    P.push(['gab', x, B0 + H, zz, fd / 4, 0.1, fw, k % 2 ? '#8f9aa6' : '#7b8794', Math.PI / 2]);
+  }
+  const cx = x + fw * 0.32, cz = z + I * 0.3;
+  P.push(['cy', cx, B0, cz, 0.16, 0.9, 0.16, '#c2453b'], ['cy', cx, B0 + 0.9, cz, 0.17, 0.12, 0.17, '#f4f6f8'], ['cy', cx, B0 + 1.02, cz, 0.15, 0.25, 0.15, '#c2453b']);
+  P.push(['iw', x - fw * 0.22, B0, z + I * 0.3, fw * 0.45, 0.3, I * 0.26, '#eef1f4']); // Bürotrakt
+  flatRoof(P, x - fw * 0.22, B0 + 0.3, z + I * 0.3, fw * 0.45, I * 0.26, r, '#2f80ed', false);
+}
+/** Lagerplatz mit Containern auf Asphalt */
+function yard(P, x, z, I, r) {
+  P.push(['bx', x, B0, z, I + 0.1, 0.058, I + 0.1, '#a9a7a1']);
+  const cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#f1f5f9'];
+  for (let row = 0; row < 3; row++) for (let c = 0; c < 2; c++) {
+    if (r() < 0.2) continue;
+    const n = 1 + Math.floor(r() * 3), cx = x - I * 0.24 + c * I * 0.5, cz = z - I * 0.32 + row * I * 0.32;
+    for (let k = 0; k < n; k++) P.push(['bx', cx, B0 + 0.058 + k * 0.13, cz, 0.5, 0.13, 0.2, pick(r, cols)]);
+  }
+}
+function industrial(P, X, Z, I, r, trees) {
+  const t = r();
+  if (t < 0.45) {
+    const alongX = r() < 0.5;
+    if (r() < 0.5) warehouse(P, X, Z, I - 0.12, I * 0.66, r, true);
+    else for (const sd of [-1, 1]) warehouse(P, alongX ? X : X + sd * I / 4, alongX ? Z + sd * I / 4 : Z, alongX ? I - 0.12 : I / 2 - 0.12, alongX ? I / 2 - 0.18 : I - 0.12, r, alongX);
+  } else if (t < 0.65) factory(P, X, Z, I, r);
+  else if (t < 0.83) tanks(P, X, Z, I, r);
+  else yard(P, X, Z, I, r);
+  if (r() < 0.4) tree(trees, X + (I / 2 - 0.1) * (r() < 0.5 ? 1 : -1), Z + (I / 2 - 0.1) * (r() < 0.5 ? 1 : -1), r, 0.12);
+}
+
 /** Haus mit Dach; ridgeX = First entlang x */
 function house(P, x, z, fw, fd, H, wall, roof, kind, ridgeX, r = rng(Math.floor(x * 131 + z * 977))) {
   P.push(['bx', x, B0, z, fw + 0.04, 0.035, fd + 0.04, '#cfd3d8']); // Sockel
@@ -252,7 +316,7 @@ function scatter(r, n, cx, cz, half, minD, put) {
 }
 
 /* ---------- Bezirke ---------- */
-const DIST = [['downtown', 234, 104, 28], ['downtown', 238, 136, 16], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
+const DIST = [['industry', 214, -52, 36], ['downtown', 234, 104, 28], ['downtown', 238, 136, 16], ['havana', 150, 112, 30], ['gables', 120, 200, 32], ['grove', 206, 240, 24], ['midrise', 232, 112, 48]];
 const district = (x, y) => (DIST.find(([, cx, cy, rr]) => Math.hypot(x - cx, y - cy) < rr) || ['suburb'])[0];
 
 /* ---------- Miami Beach ---------- */
@@ -267,7 +331,7 @@ const CURVE_LINES = CURVES.map(c => ({ ...c, line: outline(c.pts, 10) }));
 /** Baut den ganzen Stadtplan einmal (deterministisch) */
 export function buildCity() {
   if (CACHE) return CACHE;
-  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], blocks = [], built = new Set();
+  const parts = [], palms = [], trees = [], streets = [], parks = [], mangroves = [], blocks = [], edges = [], built = new Set();
   const seg = (x1, y1, x2, y2, width) => {
     const [a, b] = w(x1, y1), [c, d] = w(x2, y2);
     const len = Math.hypot(c - a, d - b);
@@ -319,7 +383,7 @@ export function buildCity() {
     const [X, Z] = w(cx, cy);
     const I = (G - 2 * INSET) / S; // Innenmaß des Blocks in Welteinheiten (1.3)
     const d = district(cx, cy);
-    const parkChance = { downtown: 0.06, midrise: 0.08, havana: 0.08, gables: 0.12, grove: 0.14, suburb: 0.13 }[d];
+    const parkChance = { industry: 0.04, downtown: 0.06, midrise: 0.08, havana: 0.08, gables: 0.12, grove: 0.14, suburb: 0.13 }[d];
 
     if (r() < parkChance) {
       parks.push([X, Z, I + 0.12]);
@@ -329,7 +393,9 @@ export function buildCity() {
       continue;
     }
 
-    if (d === 'downtown') {
+    if (d === 'industry') {
+      industrial(parts, X, Z, I, r, trees);
+    } else if (d === 'downtown') {
       const dd = Math.min(Math.hypot(cx - 234, cy - 104), Math.hypot(cx - 238, cy - 136) + 6);
       let hMax = 2.5 + 7 * Math.max(0, 1 - dd / 30);
       // Sichtachse auf die Police Station freihalten (Kamera schaut von Süden)
@@ -405,12 +471,25 @@ export function buildCity() {
       if (!urban(x, y, 0.5) || !urban(x2, y2, 0.5) || !urban(mx, my, 1)) continue;
       if (KEEP.some(k => inRect(k, mx, my)) || onMajor(mx, my)) continue;
       const ext = ST / 2;
+      const sx0 = Math.min(x, x2) - ext, sx1 = Math.max(x, x2) + ext, sy0 = Math.min(y, y2) - ext, sy1 = Math.max(y, y2) + ext;
+      // Straße, die tief in eine freie Fläche (Wohnung, Stadion, Vorplatz) hineinragt, entfällt
+      if (KEEP.some(([a, b, c, d]) => Math.min(sx1, c) - Math.max(sx0, a) > 0.6 && Math.min(sy1, d) - Math.max(sy0, b) > 0.6)) continue;
       seg(x - (x2 > x ? ext : 0), y - (y2 > y ? ext : 0), x2 + (x2 > x ? ext : 0), y2 + (y2 > y ? ext : 0), ST);
+      edges.push({ pts: [[x, y], [x2, y2]], wd: ST });
     }
   }
   const minor = streets.length;
-  for (const [x1, y1, x2, y2, wd] of ROADS) seg(x1, y1, x2, y2, wd);
-  for (const c of CURVE_LINES) for (let k = 0; k < c.line.length - 1; k++) { const [a, b] = c.line[k], [d, e] = c.line[k + 1], L = Math.hypot(d - a, e - b), ux = (d - a) / L, uy = (e - b) / L; seg(a - ux * 0.6, b - uy * 0.6, d + ux * 0.6, e + uy * 0.6, c.wd); }
+  for (const [x1, y1, x2, y2, wd] of ROADS) {
+    seg(x1, y1, x2, y2, wd);
+    // Für den Verkehr an jedem Rasterpunkt teilen, damit Kreuzungen Knoten werden
+    const vert = x1 === x2, a = vert ? y1 : x1, b = vert ? y2 : x2, o = vert ? OY : OX;
+    const cuts = [a]; for (let t = o + Math.ceil((a - o) / G + 1e-6) * G; t < b - 1e-6; t += G) cuts.push(t); cuts.push(b);
+    for (let k = 0; k < cuts.length - 1; k++) edges.push({ pts: vert ? [[x1, cuts[k]], [x1, cuts[k + 1]]] : [[cuts[k], y1], [cuts[k + 1], y1]], wd, major: true });
+  }
+  for (const c of CURVE_LINES) {
+    for (let k = 0; k < c.line.length - 1; k++) { const [a, b] = c.line[k], [d, e] = c.line[k + 1], L = Math.hypot(d - a, e - b), ux = (d - a) / L, uy = (e - b) / L; seg(a - ux * 0.6, b - uy * 0.6, d + ux * 0.6, e + uy * 0.6, c.wd); }
+    edges.push({ pts: c.line, wd: c.wd, major: true });
+  }
 
   // Inseln in der Bucht: Villen mit Pool, Palmen, Golfgrün auf Fisher Island
   {
@@ -444,8 +523,9 @@ export function buildCity() {
   // Miami Beach: Uferstraße, Art-déco-Hotels, Palmenstrand
   {
     const r = rng(51);
-    for (let y = -100; y < 192; y += 8) seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2);
+    for (let y = -100; y < 192; y += 8) { seg(beachAt(y, 0.14), y, beachAt(y + 8, 0.14), y + 8, 2.2); edges.push({ pts: [[beachAt(y, 0.14), y], [beachAt(y + 8, 0.14), y + 8]], wd: 2.2, major: true }); }
     seg(303, 243, 318, 238, 2.2); seg(318, 238, 327, 242, 2.2); // Straße auf Key Biscayne bis kurz vor den Leuchtturm
+    edges.push({ pts: [[303, 243], [318, 238], [327, 242]], wd: 2.2 });
     for (let y = -76; y < 186; y += 12) {
       const W = beachAt(y, 1) - beachAt(y, 0);
       const fw = Math.min(11, 0.3 * W) / S, fd = (6.5 + r() * 2.5) / S, H = 0.7 + r() * 1.3;
@@ -491,14 +571,27 @@ export function buildCity() {
     const k = 0.9; // Breite des Gehwegs (Kartenpunkte)
     for (const [x0, y0, x1, y1] of [[l, t, rr, t + k], [l, b - k, rr, b], [l, t, l + k, b], [rr - k, t, rr, b]]) { const [a, c] = w(x0, y0), [d, e] = w(x1, y1); curbs.push([(a + d) / 2, (c + e) / 2, d - a, e - c]); }
   }
-  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs };
+  // Markisen und Vordächer, die über eine Fahrbahn ragen würden, entfallen
+  const overStreet = (x, z, hx, hz) => streets.some(([cx, cz, len, wd, ang]) => {
+    const ux = Math.cos(ang), uz = Math.sin(ang), dx = x - cx, dz = z - cz;
+    const ex = Math.abs(ux) * len / 2 + Math.abs(uz) * wd / 2, ez = Math.abs(uz) * len / 2 + Math.abs(ux) * wd / 2;
+    if (Math.abs(dx) > hx + ex || Math.abs(dz) > hz + ez) return false;
+    const a = Math.abs(dx * ux + dz * uz) - (hx * Math.abs(ux) + hz * Math.abs(uz)), b = Math.abs(-dx * uz + dz * ux) - (hx * Math.abs(uz) + hz * Math.abs(ux));
+    return a < len / 2 && b < wd / 2;
+  });
+  for (let k = parts.length - 1; k >= 0; k--) {
+    const p = parts[k]; if (p[0] !== 'aw') continue;
+    const side = Math.abs(Math.sin(p[8] || 0)) > 0.5, hx = (side ? p[6] : p[4]) / 2, hz = (side ? p[4] : p[6]) / 2;
+    if (overStreet(p[1], p[3], hx, hz)) parts.splice(k, 1);
+  }
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs, edges };
   return CACHE;
 }
 
 /* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
 /** Grundflächen aller Gebäude (Welteinheiten) für Kollisionen: [x, z, halbeBreite, halbeTiefe] */
 export function buildingSolids(city) {
-  const out = city.parts.filter(p => (p[0] === 'tw' || p[0] === 'hw' || p[0] === 'tc') && p[2] <= B0 + 0.01).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
+  const out = city.parts.filter(p => ['tw', 'gl', 'sf', 'hw', 'tc', 'iw', 'cy'].includes(p[0]) && p[2] <= B0 + 0.04).map(p => [p[1], p[3], p[4] / 2 + 0.03, p[6] / 2 + 0.03]);
   const [hx, hz] = w(236, 70); out.push([hx, hz, 0.84, 1.64]); // Police Station (Sockel)
   // Wahrzeichen und besondere Häuser (Welteinheiten, grob)
   const [ax, az] = reservedCenter('home');
@@ -506,7 +599,7 @@ export function buildingSolids(city) {
   const [fx, fz] = reservedCenter('freundin'); out.push([fx - 0.05, fz - 0.05, 0.5, 0.42]);
   const [tx, tz] = reservedCenter('freedom'); out.push([tx, tz + 0.1, 0.52, 0.47]);
   for (const k of ['campus', 'skyline']) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, 0.62, 0.62]); }
-  const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.72, 1.36, 0.18]);
+  const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.55, 1.36, 0.14]);
   const [kx, kz] = w(...CLINIC); out.push([kx, kz, 0.36, 0.36]);
   const [gx, gz] = w(48, 150); out.push([gx, gz, 0.75, 0.6]);
   return out;
@@ -554,7 +647,7 @@ export function makeDriveRules(city) {
     return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;
   }));
   const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
-  const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= 266 && mx <= 308 && my >= 116 && my <= 136);
+  const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= PORT[0] + 2 && mx <= PORT[2] - 2 && my >= PORT[1] + 2 && my <= PORT[3]);
   const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
   // Roller: überall auf Land (auch abseits der Straßen) und auf Brücken, aber nicht durch Häuser
   const onLand = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !blocked(x, z) && (land(mx, my) || onBridge(x, z)); };
@@ -613,4 +706,23 @@ export function beachRuns() {
     if (run.length > 6) runs.push(run);
   }
   return runs;
+}
+
+/** Straßennetz für den Verkehr: Knoten (Kartenpunkte) und gerichtete Kanten mit Polylinie in Weltkoordinaten */
+export function roadGraph(city) {
+  const nodes = [], find = (x, y, tol) => { let best = -1, bd = tol; nodes.forEach(([a, b], i) => { const d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = i; } }); return best; };
+  const node = (x, y, tol = 0.8) => { const i = find(x, y, tol); if (i >= 0) return i; nodes.push([x, y]); return nodes.length - 1; };
+  const list = [];
+  const add = (pts, wd, y, tol, bridge = false) => {
+    const a = node(...pts[0], tol), b = node(...pts[pts.length - 1], tol);
+    if (a === b) return;
+    const wp = pts.map(([x, z]) => w(x, z));
+    const len = wp.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - wp[i - 1][0], p[1] - wp[i - 1][1]) : 0), 0);
+    list.push({ a, b, pts: wp, len, lane: bridge ? 0.12 : wd / S / 4, y, bridge });
+  };
+  for (const e of city.edges) add(e.pts, e.wd, 0.7, 0.8);
+  for (const br of BRIDGES) if (br.cars) add([br.from, br.to], 2.8, 0.72, 4, true);
+  const out = nodes.map(() => []);
+  list.forEach((e, i) => { out[e.a].push({ e: i, dir: 1 }); out[e.b].push({ e: i, dir: -1 }); });
+  return { nodes, edges: list, out };
 }

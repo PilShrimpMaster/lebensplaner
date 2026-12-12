@@ -6,7 +6,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
-import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns } from './cityplan.js';
+import { buildCity, ROADS, LEAF, makeDriveRules, coastPolys, majorCrossings, lampSpots, beachRuns, roadGraph } from './cityplan.js';
 import { Glades } from './nature.jsx';
 
 import { Icon } from '../components/ui.jsx';
@@ -45,13 +45,14 @@ function Buildings({ parts, night, shadow }) {
     glass: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04 }),
     round: facadeMaterial({ dens: 4.4, win: [0.07, 0.93, 0.1, 0.94], frame: 0, glass: '#5d93bd', top: 0.04, cyl: true }),
     house: facadeMaterial({ dens: 2.4, win: [0.26, 0.74, 0.24, 0.76] }),
+    ind: facadeMaterial({ dens: 3.2, floor: 0.34, top: 0.04, win: [0.12, 0.88, 0.66, 0.88], frame: 0.02, glass: '#486a86' }),
     shop: facadeMaterial({ dens: 2.1, floor: 0.24, top: 0, win: [0.07, 0.93, 0.08, 0.88], frame: 0.035, glass: '#3b5a75' }),
     plain: new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), roof: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
     neon: new THREE.MeshBasicMaterial({ toneMapped: false }),
     awning: surfaceMaterial('stripes', { roughness: 0.8 }),
   }), []);
   useEffect(() => {
-    for (const k of ['tower', 'glass', 'round', 'house', 'shop']) mats[k].userData.uniforms.uNight.value = night;
+    for (const k of ['tower', 'glass', 'round', 'house', 'shop', 'ind']) mats[k].userData.uniforms.uNight.value = night;
     mats.neon.color.setScalar(0.85 + night * 1.8);
   }, [night, mats]);
   const by = useMemo(() => { const o = {}; for (const p of parts) (o[p[0]] ||= []).push(p); return o; }, [parts]);
@@ -61,6 +62,7 @@ function Buildings({ parts, night, shadow }) {
       <Instances items={by.tc || []} geometry={g.cyl} material={mats.round} shadow={shadow} set={setPart} />
       <Instances items={by.gl || []} geometry={g.box} material={mats.glass} shadow={shadow} set={setPart} />
       <Instances items={by.sf || []} geometry={g.box} material={mats.shop} shadow={shadow} set={setPart} />
+      <Instances items={by.iw || []} geometry={g.box} material={mats.ind} shadow={shadow} set={setPart} />
       <Instances items={by.cy || []} geometry={g.cyl} material={mats.plain} shadow={shadow} set={setPart} />
       <Instances items={by.hw || []} geometry={g.box} material={mats.house} shadow={shadow} set={setPart} />
       <Instances items={by.bx || []} geometry={g.box} material={mats.plain} shadow={shadow} set={setPart} />
@@ -181,10 +183,17 @@ function Water({ color, night, onClick }) {
     m.userData.uniforms = { uTime: { value: 0 } };
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, m.userData.uniforms);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
+      // Die Fläche bleibt flach (Boote tauchen nicht unter); nur die Lichtberechnung nutzt die Wellenform,
+      // dadurch bleiben die facettierten Wellen und das Glitzern der Sonne sichtbar.
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vWaveView;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
           vec2 q = position.xy;
-          transformed.z += sin(q.x * 0.9 + uTime * 0.8) * 0.05 + cos(q.y * 1.1 - uTime * 0.6) * 0.05 + sin((q.x + q.y) * 2.3 + uTime * 1.3) * 0.02;`);
+          vec3 wavePos = transformed;
+          wavePos.z += sin(q.x * 0.9 + uTime * 0.8) * 0.05 + cos(q.y * 1.1 - uTime * 0.6) * 0.05 + sin((q.x + q.y) * 2.3 + uTime * 1.3) * 0.02;
+          vWaveView = (modelViewMatrix * vec4(wavePos, 1.0)).xyz;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWaveView;')
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          normal = normalize(cross(dFdx(vWaveView), dFdy(vWaveView)));`);
     };
     return m;
   }, []);
@@ -300,20 +309,68 @@ function Props() {
 function Containers({ data }) {
   const ref = useRef();
   useLayoutEffect(() => {
-    data.forEach(([x, z, stack, col], i) => { tmp.position.set(x, 0.75 + stack * 0.45, z); tmp.scale.set(1.2, 0.45, 0.5); tmp.rotation.set(0, 0, 0); tmp.updateMatrix(); ref.current.setMatrixAt(i, tmp.matrix); ref.current.setColorAt(i, tmpColor.set(col)); });
+    data.forEach(([x, z, stack, col], i) => { tmp.position.set(x, 0.75 + stack * 0.2, z); tmp.scale.set(0.62, 0.2, 0.24); tmp.rotation.set(0, 0, 0); tmp.updateMatrix(); ref.current.setMatrixAt(i, tmp.matrix); ref.current.setColorAt(i, tmpColor.set(col)); });
     ref.current.instanceMatrix.needsUpdate = true; ref.current.instanceColor.needsUpdate = true;
   }, [data]);
   return <instancedMesh ref={ref} args={[null, null, data.length]} castShadow><boxGeometry /><meshStandardMaterial roughness={0.6} /></instancedMesh>;
 }
 
+/** Brücke im Low-Poly-Stil: Fahrbahn mit Markierung, Gehwege, Geländer mit Pfosten, Pfeiler mit Querträgern, Laternen */
+const BRIDGE_MATS = {};
+function bridgeMats() {
+  if (BRIDGE_MATS.deck) return BRIDGE_MATS;
+  Object.assign(BRIDGE_MATS, {
+    deck: new THREE.MeshStandardMaterial({ color: '#d8d3c8', roughness: 0.9, flatShading: true }),
+    girder: new THREE.MeshStandardMaterial({ color: '#c3bdb0', roughness: 0.9, flatShading: true }),
+    road: surfaceMaterial('asphalt', { color: '#4b4e59', polygonOffset: true, polygonOffsetFactor: -1 }),
+    walk: new THREE.MeshStandardMaterial({ color: '#e6e2da', roughness: 0.9 }),
+    rail: new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.6 }),
+    pier: new THREE.MeshStandardMaterial({ color: '#cfc9bc', roughness: 1, flatShading: true }),
+    line: new THREE.MeshBasicMaterial({ color: '#f4f4f4' }),
+    lamp: new THREE.MeshStandardMaterial({ color: '#3f4652' }),
+  });
+  return BRIDGE_MATS;
+}
 function Bridge({ from, to }) {
   const [x1, z1] = w(...from), [x2, z2] = w(...to);
   const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(z2 - z1, x2 - x1);
+  const g = geos(), M = bridgeMats();
+  const W = 0.6, TOP = 0.66;
+  const d = useMemo(() => {
+    const posts = [], dashes = [], piers = [], lamps = [];
+    for (let t = -len / 2 + 0.05; t <= len / 2 - 0.05; t += 0.22) for (const sd of [-1, 1]) posts.push([t, sd * (W / 2 - 0.018)]);
+    for (let t = -len / 2 + 0.3; t < len / 2 - 0.2; t += 0.32) dashes.push(t);
+    const n = Math.max(1, Math.round(len / 1.9));
+    for (let k = 1; k < n; k++) piers.push(-len / 2 + (k * len) / n);
+    for (let t = -len / 2 + 0.9, k = 0; t < len / 2 - 0.5; t += 1.6, k++) lamps.push([t, k % 2 ? 1 : -1]);
+    return { posts, dashes, piers, lamps };
+  }, [len]);
+  const setPost = useMemo(() => ([t, zz]) => { tmp.position.set(t, TOP + 0.02, zz); tmp.quaternion.identity(); tmp.scale.set(0.014, 0.075, 0.014); tmpColor.set('#ffffff'); }, []);
+  const setDash = useMemo(() => t => { tmp.position.set(t, TOP + 0.003, 0); tmp.quaternion.identity(); tmp.scale.set(0.16, 0.002, 0.018); tmpColor.set('#ffffff'); }, []);
+  const pierItems = useMemo(() => d.piers.flatMap(t => [[t, -0.19, 'col'], [t, 0.19, 'col'], [t, 0, 'cap']]), [d.piers]);
+  const setPier = useMemo(() => ([t, zz, k]) => {
+    if (k === 'cap') { tmp.position.set(t, 0.5, 0); tmp.scale.set(0.16, 0.06, W + 0.06); }
+    else { tmp.position.set(t, 0.05, zz); tmp.scale.set(0.11, 0.46, 0.11); }
+    tmp.quaternion.identity(); tmpColor.set('#ffffff');
+  }, []);
   return (
-    <group position={[(x1 + x2) / 2, 0.6, (z1 + z2) / 2]} rotation={[0, -ang, 0]}>
-      <mesh castShadow receiveShadow><boxGeometry args={[len, 0.12, 0.6]} /><meshStandardMaterial color="#d9d4e6" /></mesh>
-      <mesh position={[0, 0.062, 0]}><boxGeometry args={[len, 0.005, 0.03]} /><meshBasicMaterial color="#ffd166" /></mesh>
-      {Array.from({ length: Math.floor(len / 1.6) }, (_, i) => <mesh key={i} position={[-len / 2 + 0.8 + i * 1.6, -0.4, 0]}><boxGeometry args={[0.12, 0.7, 0.12]} /><meshStandardMaterial color="#b8b2c8" /></mesh>)}
+    <group position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} rotation={[0, -ang, 0]}>
+      <mesh position={[0, TOP - 0.07, 0]} castShadow receiveShadow material={M.deck}><boxGeometry args={[len, 0.07, W]} /></mesh>
+      <mesh position={[0, TOP - 0.13, 0]} material={M.girder}><boxGeometry args={[len, 0.06, W - 0.14]} /></mesh>
+      <mesh position={[0, TOP - 0.001, 0]} receiveShadow material={M.road}><boxGeometry args={[len, 0.004, W - 0.16]} /></mesh>
+      {[-1, 1].map(sd => <group key={sd}>
+        <mesh position={[0, TOP + 0.008, sd * (W / 2 - 0.04)]} material={M.walk}><boxGeometry args={[len, 0.018, 0.08]} /></mesh>
+        <mesh position={[0, TOP + 0.095, sd * (W / 2 - 0.018)]} material={M.rail}><boxGeometry args={[len, 0.012, 0.018]} /></mesh>
+        <mesh position={[0, TOP + 0.055, sd * (W / 2 - 0.018)]} material={M.rail}><boxGeometry args={[len, 0.007, 0.01]} /></mesh>
+      </group>)}
+      <Instances items={d.posts} geometry={g.box} material={M.rail} set={setPost} />
+      <Instances items={d.dashes} geometry={g.box} material={M.line} set={setDash} />
+      <Instances items={pierItems} geometry={g.box} material={M.pier} shadow set={setPier} />
+      {d.lamps.map(([t, sd], i) => <group key={i} position={[t, TOP, sd * (W / 2 - 0.02)]}>
+        <mesh position={[0, 0.17, 0]} material={M.lamp}><boxGeometry args={[0.018, 0.34, 0.018]} /></mesh>
+        <mesh position={[0, 0.34, -sd * 0.05]} material={M.lamp}><boxGeometry args={[0.014, 0.014, 0.1]} /></mesh>
+        <mesh position={[0, 0.33, -sd * 0.1]}><boxGeometry args={[0.04, 0.02, 0.05]} /><meshStandardMaterial color="#fff6d0" emissive="#ffe8a3" emissiveIntensity={0.3} /></mesh>
+      </group>)}
     </group>
   );
 }
@@ -352,35 +409,77 @@ function Bus({ color, night }) {
   );
 }
 
+/** Verkehr im ganzen Straßennetz: Autos fahren von Kreuzung zu Kreuzung und biegen zufällig ab (keine Sprünge) */
 function Traffic({ night }) {
-  const cars = useRef([]);
-  // Fahrwege: Brücken und Hauptstraßen, je zwei Spuren in Gegenrichtung
-  const list = useMemo(() => {
-    const paths = [
-      ...BRIDGES.filter(b => b.cars).map(b => ({ a: w(...b.from), b: w(...b.to), y: 0.72, n: b.cars, lane: 0.13 })),
-      ...ROADS.map(([x1, y1, x2, y2, wd]) => ({ a: w(x1, y1), b: w(x2, y2), y: 0.7, n: wd > 3 ? 6 : 3, lane: wd / 8 / 4 })),
-    ];
-    const out = [];
-    paths.forEach((p, pi) => { for (let i = 0; i < p.n; i++) out.push({ ...p, dir: i % 2 ? 1 : -1, off: (i / p.n + pi * 0.37) % 1, speed: 0.025 + ((i * 7 + pi) % 5) * 0.006, len: Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) }); });
+  const refs = useRef([]);
+  const graph = useMemo(() => roadGraph(buildCity()), []);
+  const cars = useMemo(() => {
+    const r = rng(77), out = [];
+    const majors = graph.edges.map((e, i) => i).filter(i => graph.edges[i].lane > 0.08 || graph.edges[i].bridge);
+    for (let k = 0; k < 90; k++) {
+      const e = k % 3 === 2 ? Math.floor(r() * graph.edges.length) : majors[Math.floor(r() * majors.length)];
+      const kind = k % 11 === 4 ? 'bus' : k % 9 === 2 ? 'truck' : k % 5 === 3 ? 'van' : 'car';
+      out.push({ e, dir: r() < 0.5 ? 1 : -1, s: r() * graph.edges[e].len, speed: (kind === 'bus' || kind === 'truck' ? 0.32 : 0.4) + r() * 0.25, kind, r: rng(500 + k), blend: [0, 0], ang: null });
+    }
     return out;
-  }, []);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    cars.current.forEach((m, i) => {
-      const c = list[i]; if (!m || !c) return;
-      let q = (t * c.speed * 12 / c.len + c.off) % 1; if (c.dir < 0) q = 1 - q;
-      const dx = (c.b[0] - c.a[0]) / c.len, dz = (c.b[1] - c.a[1]) / c.len;
-      m.position.set(c.a[0] + (c.b[0] - c.a[0]) * q - dz * c.dir * c.lane, c.y, c.a[1] + (c.b[1] - c.a[1]) * q + dx * c.dir * c.lane);
-      m.rotation.y = -Math.atan2(dz, dx) + (c.dir < 0 ? Math.PI : 0);
+  }, [graph]);
+  // Punkt auf einer Kante (Abstand s ab Start in Fahrtrichtung) mit Spurversatz nach rechts
+  const at = (E, dir, s, o) => {
+    const P = dir > 0 ? E.pts : [...E.pts].reverse();
+    let rest = s;
+    for (let i = 1; i < P.length; i++) {
+      const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], L = Math.hypot(dx, dz) || 1e-6;
+      if (rest <= L || i === P.length - 1) { const t = Math.min(1, rest / L), ux = dx / L, uz = dz / L; o.x = P[i - 1][0] + dx * t - uz * E.lane; o.z = P[i - 1][1] + dz * t + ux * E.lane; o.ang = -Math.atan2(uz, ux); return o; }
+      rest -= L;
+    }
+    return o;
+  };
+  const tmpP = useMemo(() => ({ x: 0, z: 0, ang: 0 }), []), tmpQ = useMemo(() => ({ x: 0, z: 0, ang: 0 }), []);
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.1);
+    cars.forEach((c, i) => {
+      const m = refs.current[i]; if (!m) return;
+      c.s += c.speed * dt;
+      let E = graph.edges[c.e];
+      while (c.s > E.len) {
+        // Ende der Kante: an der Kreuzung eine neue Kante wählen (Wenden nur in Sackgassen)
+        at(E, c.dir, E.len, tmpQ);
+        const end = c.dir > 0 ? E.b : E.a, opts = graph.out[end].filter(o => o.e !== c.e);
+        const pick = opts.length ? opts[Math.floor(c.r() * opts.length)] : { e: c.e, dir: -c.dir };
+        c.s -= E.len; c.e = pick.e; c.dir = pick.dir; E = graph.edges[c.e];
+        at(E, c.dir, 0, tmpP);
+        c.blend = [tmpQ.x - tmpP.x, tmpQ.z - tmpP.z];
+      }
+      at(E, c.dir, c.s, tmpP);
+      const f = Math.max(0, 1 - c.s / 0.3); // Spurwechsel an der Kreuzung weich überblenden
+      m.position.set(tmpP.x + c.blend[0] * f, E.y, tmpP.z + c.blend[1] * f);
+      if (c.ang === null) c.ang = tmpP.ang;
+      let d = tmpP.ang - c.ang; d = Math.atan2(Math.sin(d), Math.cos(d));
+      c.ang += d * Math.min(1, dt * 8);
+      m.rotation.y = c.ang;
     });
   });
-  return list.map((c, i) => (
-    <group key={i} ref={el => (cars.current[i] = el)}>
-      {c.y < 0.71 && i % 7 === 4
-        ? <Bus color={i % 2 ? '#f5b82e' : '#e8eef5'} night={night} />
-        : <Car color={CAR_COLORS[i % CAR_COLORS.length]} night={night} kind={i % 5 === 3 ? 'van' : 'car'} />}
+  return cars.map((c, i) => (
+    <group key={i} ref={el => (refs.current[i] = el)}>
+      {c.kind === 'bus' ? <Bus color={i % 2 ? '#f5b82e' : '#e8eef5'} night={night} />
+        : c.kind === 'truck' ? <Truck color={CAR_COLORS[i % CAR_COLORS.length]} night={night} />
+        : <Car color={CAR_COLORS[i % CAR_COLORS.length]} night={night} kind={c.kind} />}
     </group>
   ));
+}
+
+/** Lastwagen: Fahrerhaus und Kofferaufbau */
+function Truck({ color, night }) {
+  return (
+    <group position={[0, -0.04, 0]}>
+      <mesh position={[0.14, 0.085, 0]} castShadow><boxGeometry args={[0.11, 0.11, 0.14]} /><meshStandardMaterial color={color} flatShading /></mesh>
+      <mesh position={[0.196, 0.11, 0]}><boxGeometry args={[0.004, 0.05, 0.12]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[-0.07, 0.12, 0]} castShadow><boxGeometry args={[0.3, 0.17, 0.15]} /><meshStandardMaterial color="#f1f5f9" flatShading /></mesh>
+      <mesh position={[0, 0.04, 0]}><boxGeometry args={[0.42, 0.03, 0.12]} /><meshStandardMaterial color="#374151" /></mesh>
+      {[[0.14, 0.07], [0.14, -0.07], [-0.12, 0.07], [-0.12, -0.07], [-0.18, 0.07], [-0.18, -0.07]].map(([x, z]) => <mesh key={x + '' + z} geometry={WHEEL_GEO} position={[x, 0.032, z]}><meshStandardMaterial color="#111827" /></mesh>)}
+      <mesh position={[0.197, 0.055, 0]}><boxGeometry args={[0.004, 0.02, 0.12]} /><meshStandardMaterial color="#fff6d0" emissive="#fff6d0" emissiveIntensity={0.2 + night * 2} /></mesh>
+    </group>
+  );
 }
 
 function Boats() {
@@ -486,16 +585,46 @@ function Hut({ glow }) {
   );
 }
 
+/** Containerbrücken an der Kaimauer: Portal mit vier Beinen, Ausleger über dem Wasser, Laufkatze */
 function Cranes() {
-  return [[278, 118], [296, 118]].map(([cx, cy], i) => {
-    const [x, z] = w(cx, cy);
+  const M = useMemo(() => ({ red: new THREE.MeshStandardMaterial({ color: '#e5484d', flatShading: true }), dark: new THREE.MeshStandardMaterial({ color: '#3f4652' }), white: new THREE.MeshStandardMaterial({ color: '#f4f6f8' }) }), []);
+  return [206, 226, 246].map((cx, i) => {
+    const [x, z] = w(cx, -106.5);
     return (
-      <group key={i} position={[x, 0.5, z]}>
-        <mesh position={[0, 1.4, 0]}><boxGeometry args={[0.15, 2.8, 0.15]} /><meshStandardMaterial color="#e63946" /></mesh>
-        <mesh position={[0.4, 2.8, 0]}><boxGeometry args={[2, 0.12, 0.12]} /><meshStandardMaterial color="#e63946" /></mesh>
+      <group key={i} position={[x, 0.65, z]}>
+        {[[-0.32, -0.3], [0.32, -0.3], [-0.32, 0.3], [0.32, 0.3]].map(([a, b]) => <mesh key={a + '' + b} position={[a, 0.6, b]} material={M.red} castShadow><boxGeometry args={[0.07, 1.2, 0.07]} /></mesh>)}
+        {[-0.32, 0.32].map(a => <mesh key={a} position={[a, 0.55, 0]} material={M.red}><boxGeometry args={[0.05, 0.05, 0.66]} /></mesh>)}
+        {[-0.32, 0.32].map(a => <mesh key={'t' + a} position={[a, 1.22, -0.55]} material={M.red} castShadow><boxGeometry args={[0.07, 0.07, 2.1]} /></mesh>)}
+        <mesh position={[0, 1.22, 0.3]} material={M.red}><boxGeometry args={[0.7, 0.07, 0.07]} /></mesh>
+        <mesh position={[0, 1.22, -1.55]} material={M.red}><boxGeometry args={[0.7, 0.07, 0.07]} /></mesh>
+        <mesh position={[0, 1.42, 0.05]} material={M.white}><boxGeometry args={[0.36, 0.22, 0.3]} /></mesh>
+        <mesh position={[0, 1.15, -0.95 + i * 0.25]} material={M.dark}><boxGeometry args={[0.2, 0.08, 0.16]} /></mesh>
+        <mesh position={[0, 0.85, -0.95 + i * 0.25]} material={M.dark}><boxGeometry args={[0.006, 0.6, 0.006]} /></mesh>
       </group>
     );
   });
+}
+
+/** Containerschiff am Kai */
+function CargoShip() {
+  const [x, z] = w(226, -116.5);
+  const cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#f1f5f9'];
+  const boxes = useMemo(() => { const r = rng(808), out = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 3; j++) { const n = 1 + Math.floor(r() * 3); for (let k = 0; k < n; k++) out.push([-1.6 + i * 0.3, k, -0.2 + j * 0.2, cols[Math.floor(r() * cols.length)]]); } return out; }, []);
+  const g = geos();
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), []);
+  const set = useMemo(() => ([bx, k, bz, c]) => { tmp.position.set(bx, 0.34 + k * 0.16, bz); tmp.quaternion.identity(); tmp.scale.set(0.28, 0.16, 0.19); tmpColor.set(c); }, []);
+  return (
+    <group position={[x, 0.2, z]}>
+      <mesh position={[0, 0.1, 0]} castShadow><boxGeometry args={[4, 0.3, 0.75]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
+      <mesh position={[0, -0.02, 0]}><boxGeometry args={[4.02, 0.06, 0.77]} /><meshStandardMaterial color="#c2453b" /></mesh>
+      <mesh position={[2.2, 0.1, 0]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.53, 0.3, 0.53]} /><meshStandardMaterial color="#1f3b5c" flatShading /></mesh>
+      <mesh position={[0, 0.26, 0]}><boxGeometry args={[4, 0.02, 0.73]} /><meshStandardMaterial color="#8a6a4a" /></mesh>
+      <Instances items={boxes} geometry={g.box} material={mat} set={set} />
+      <mesh position={[-1.85, 0.5, 0]}><boxGeometry args={[0.32, 0.5, 0.66]} /><meshStandardMaterial color="#f4f6f8" flatShading /></mesh>
+      <mesh position={[-1.85, 0.66, 0]}><boxGeometry args={[0.34, 0.06, 0.7]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <mesh position={[-1.95, 0.85, 0]}><cylinderGeometry args={[0.06, 0.07, 0.25, 8]} /><meshStandardMaterial color="#e5484d" /></mesh>
+    </group>
+  );
 }
 
 function Marina() {
@@ -576,9 +705,47 @@ function Marker({ place, stat, selected, onSelect }) {
   );
 }
 
-function CameraRig({ focus, controls, drive }) {
+/** Mit WASD (oder Pfeiltasten) über die Karte schieben, Q/E dreht die Ansicht. Nicht beim Fahren und nicht beim Tippen. */
+function MapKeys({ controls, drive, goal }) {
+  const { camera } = useThree();
+  const held = useRef({});
+  useEffect(() => {
+    if (drive) return;
+    const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
+    const MAP = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyQ: 'q', KeyE: 'e' };
+    const down = e => { const k = MAP[e.code]; if (!k || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; held.current[k] = true; e.preventDefault(); };
+    const up = e => { const k = MAP[e.code]; if (k) held.current[k] = false; };
+    const clear = () => { held.current = {}; };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', clear);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', clear); clear(); };
+  }, [drive]);
+  const fwd = useMemo(() => new THREE.Vector3(), []), right = useMemo(() => new THREE.Vector3(), []), move = useMemo(() => new THREE.Vector3(), []);
+  useFrame((_, dtRaw) => {
+    const c = controls.current, h = held.current; if (!c || drive) return;
+    const dt = Math.min(dtRaw, 0.1);
+    const fb = (h.f ? 1 : 0) - (h.b ? 1 : 0), lr = (h.r ? 1 : 0) - (h.l ? 1 : 0), rot = (h.e ? 1 : 0) - (h.q ? 1 : 0);
+    if (!fb && !lr && !rot) return;
+    goal.current = null; // eigene Bewegung beendet eine laufende Kamerafahrt
+    if (rot) { // um den Blickpunkt drehen
+      const off = camera.position.clone().sub(c.target);
+      off.applyAxisAngle(UP, -rot * dt * 1.2); camera.position.copy(c.target).add(off);
+    }
+    if (fb || lr) {
+      camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); right.crossVectors(fwd, UP).normalize();
+      const speed = 0.9 * camera.position.distanceTo(c.target) + 2;
+      move.copy(fwd).multiplyScalar(fb).addScaledVector(right, lr).normalize().multiplyScalar(speed * dt);
+      // nicht über den Kartenrand hinaus
+      const tx = THREE.MathUtils.clamp(c.target.x + move.x, -34, 24), tz = THREE.MathUtils.clamp(c.target.z + move.z, -34, 26);
+      move.set(tx - c.target.x, 0, tz - c.target.z);
+      c.target.add(move); camera.position.add(move);
+    }
+    c.update();
+  });
+  return null;
+}
+
+function CameraRig({ focus, controls, drive, goal }) {
   const { camera, size } = useThree();
-  const goal = useRef(null);
   const first = useRef(true);
   // Im Hochformat sieht die Kamera weniger Breite: dann weiter weg, damit ganz Miami ins Bild passt
   const k = Math.min(1.55, Math.max(1, 1.2 / (size.width / size.height)));
@@ -613,6 +780,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
   const m = moodAt(hour);
   const sun = sunPos(hour);
   const controls = useRef();
+  const camGoal = useRef(null);
   const city = useMemo(buildCity, []);
   const rules = useMemo(() => makeDriveRules(city), [city]);
   const shadow = quality === 'high';
@@ -635,7 +803,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Land points={LAND.beach} color="#f1dca6" />
       <Land points={LAND.key} color="#eedaa6" />
       <BeachSlopes />
-      <Land points={LAND.port} color="#a9a4b6" height={0.4} />
+      <Land points={LAND.port} color="#b9b6ae" kind="paving" />
       {BRIDGES.map((b, i) => <Bridge key={i} {...b} />)}
       <Streets streets={city.streets} minor={city.minor} parks={city.parks} curbs={city.curbs} />
       <Props />
@@ -645,6 +813,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Trees data={city.trees} shadow={shadow} />
       <Containers data={containers} />
       <Cranes />
+      <CargoShip />
       <Marina />
       <Headquarters night={m.night} />
       <StationMarina />
@@ -658,7 +827,8 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       {PLACES.map(p => <Marker key={p.id} place={p} stat={stats[p.id]} selected={selected === p.id} onSelect={onSelect} />)}
       <OrbitControls ref={controls} makeDefault enabled={!drive} enableDamping dampingFactor={0.08} minDistance={8} maxDistance={95}
         minPolarAngle={0.25} maxPolarAngle={1.2} screenSpacePanning={false} />
-      <CameraRig focus={focus} controls={controls} drive={drive} />
+      <CameraRig focus={focus} controls={controls} drive={drive} goal={camGoal} />
+      <MapKeys controls={controls} drive={drive} goal={camGoal} />
       <Extras unlocked={unlocked} night={m.night} />
       {drive !== 'boat' && <ParkedBoat />}
       {drive && <Drive mode={drive} keys={keys} rules={rules} onNear={onNear} night={m.night} />}

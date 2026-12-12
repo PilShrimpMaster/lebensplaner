@@ -11,14 +11,13 @@ export const LAND = {
   mainland: [[-50, -70], [40, -94], [262, -95], [258, -60], [256, 20], [250, 60], [262, 100], [252, 150], [244, 195], [256, 240], [246, 280], [238, 326], [170, 336], [60, 336], [-30, 318], [-56, 120]],
   beach: [[330, -160], [334, -60], [338, 20], [346, 80], [352, 130], [346, 196], [356, 204], [366, 150], [366, 90], [358, 30], [354, -60], [350, -160]],
   key: [[300, 244], [306, 234], [322, 230], [338, 238], [342, 252], [332, 264], [312, 266], [302, 258]],
-  port: [[268, 118], [306, 118], [306, 134], [268, 134]],
+  port: [[192, -110], [260, -110], [260, -86], [192, -86]], // Containerhafen am Nordrand
 };
 export const GLADES = [[-44, -60], [40, -84], [80, -70], [96, -20], [94, 60], [96, 150], [84, 210], [92, 270], [80, 326], [-24, 310], [-48, 120]];
 
 export const BRIDGES = [
   { from: [248, 112], to: [350, 106], cars: 6 }, // Causeway: Calle Ocho bis zur Uferstraße von Miami Beach
   { from: [248, 224], to: [304, 243], cars: 3 }, // Rickenbacker nach Key Biscayne
-  { from: [248, 126], to: [269, 126], cars: 0 }, // Hafenbrücke
   { from: [248, 42], to: [345, 42], cars: 4 },   // Venetian Causeway über die Inselkette
   { from: [248, -14], to: [338, -14], cars: 4 }, // nördlicher Damm nach Miami Beach
 ];
@@ -60,10 +59,11 @@ export function rng(seed) {
 }
 
 export function buildContainers() {
-  const r = rng(61), out = [], cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#8338ec'];
-  // Raster ohne Überlappung: 3 Reihen x 3 Spalten, je Stapel 1 bis 3 Container übereinander
-  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
-    const [x, z] = w(274.5 + col * 10.6, 122.5 + row * 4.9), n = 1 + Math.floor(r() * 3);
+  const r = rng(61), out = [], cols = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#8338ec', '#f1f5f9'];
+  // Containerfelder auf dem Hafengelände: Reihen entlang der Kaimauer, je Stapel 1 bis 4 Container
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 9; col++) {
+    if (col === 4) continue; // Gasse für die Lkw
+    const [x, z] = w(197 + col * 6.6, -97.5 + row * 2.6), n = 1 + Math.floor(r() * 4);
     for (let k = 0; k < n; k++) out.push([x, z, k, cols[Math.floor(r() * cols.length)]]);
   }
   return out;
