@@ -5,7 +5,7 @@ export const AGENCY = { short: 'CCPD', long: 'Coral Coast Police Department' };
 
 export const AREAS = {
   schule:     { label: 'Schule',      place: 'Coral Gables',       color: '#b18cff', file: 'offiziell', icon: 'GraduationCap' },
-  arbeit:     { label: 'Arbeit',      place: 'Downtown · Hauptwache', color: '#35e0ff', file: 'offiziell', icon: 'Briefcase' },
+  arbeit:     { label: 'Arbeit',      place: 'Downtown · Police Station', color: '#35e0ff', file: 'offiziell', icon: 'Briefcase' },
   privat:     { label: 'Privatleben', place: 'Coconut Grove & Little Havana', color: '#ffb547', file: 'privat', icon: 'Home' },
   sport:      { label: 'Sport',       place: 'Miami Beach',        color: '#ff4f8b', file: 'privat', icon: 'Dumbbell' },
   gesundheit: { label: 'Gesundheit',  place: 'Key Biscayne',       color: '#4fe3a1', file: 'privat', icon: 'HeartPulse' },
@@ -47,7 +47,7 @@ export const COLLEAGUES = {
 
 // Orte auf der Stadtkarte (SVG-Koordinaten 0..400 x 0..300)
 export const PLACES = [
-  { id: 'hq',       name: 'CCPD-Hauptwache', sub: 'Downtown',       area: 'arbeit',     x: 215, y: 78 },
+  { id: 'hq',       name: 'Miami Metro Police Station', sub: 'Downtown',       area: 'arbeit',     x: 215, y: 78 },
   { id: 'gables',   name: 'Coral Gables',    sub: 'Akademie',       area: 'schule',     x: 118, y: 200 },
   { id: 'grove',    name: 'Coconut Grove',   sub: 'Wohnung & Boot', area: 'privat',     x: 205, y: 238 },
   { id: 'havana',   name: 'Little Havana',   sub: 'Café & Familie', area: 'privat',     x: 148, y: 112 },

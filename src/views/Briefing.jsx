@@ -35,7 +35,7 @@ export default function Briefing({ cases, log, settings, onOpen, onAdd, go }) {
       <header className="hero">
         <div className="hero-sky" data-tod={tod} aria-hidden="true"><span className="sun" /><span className="skyline" /></div>
         <div className="hero-text">
-          <div className="kicker">{AGENCY.short} · Briefing-Raum</div>
+          <div className="kicker">Miami Metro Police Station · Briefing-Raum</div>
           <h1>{GREET[tod]}{settings.name ? `, ${settings.name}` : ''}.</h1>
           <div className="muted">{fmtLong(t)}</div>
         </div>

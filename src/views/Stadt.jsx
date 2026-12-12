@@ -114,7 +114,7 @@ export default function Stadt({ cases, log, settings, onOpen, openArea }) {
       <p className="muted small">
         {drive ? 'Fahren mit den Pfeiltasten oder W A S D, auf dem Handy mit den Knöpfen. Fahr zu einem Ort, um seine Akten zu sehen.' : use3d ? 'Ziehen dreht die Stadt, zwei Finger zoomen. Tipp auf einen Ort zeigt seine Fälle.' : webgl ? 'Sparsame Kartenansicht.' : 'Dein Gerät unterstützt kein 3D, deshalb siehst du die Karte.'}
         {stormNames.length > 0 && <> Über {stormNames.join(', ')} ziehen Wolken auf: Dort liegt etwas zu lange.</>}
-        {alarm && <> Auf der Hauptwache blinkt das Blaulicht: Offizielle Fälle sind überfällig.</>}
+        {alarm && <> An der Police Station blinkt das Blaulicht: Offizielle Fälle sind überfällig.</>}
       </p>
 
       {place && (
