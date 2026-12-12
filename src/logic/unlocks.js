@@ -7,7 +7,6 @@ export const UNLOCKS = [
   { id: 'umbrellas', title: 'Strandschirme', desc: 'Bunte Schirme und Liegen in Miami Beach.', need: { area: 'sport', level: 2 } },
   { id: 'marina', title: 'Volle Marina', desc: 'Mehr Boote in Coconut Grove.', need: { area: 'privat', level: 2 } },
   { id: 'track', title: 'Laufbahn auf Key Biscayne', desc: 'Eine Laufstrecke zwischen den Palmen.', need: { area: 'gesundheit', level: 2 } },
-  { id: 'heli', title: 'Hubschrauber der Wache', desc: 'Landeplatz und Hubschrauber auf dem Dach.', need: { area: 'arbeit', level: 3 } },
   { id: 'campus', title: 'Campusturm', desc: 'Die Baustelle in Coral Gables wird zum Uni-Turm.', need: { area: 'schule', level: 3 } },
   { id: 'boat', title: 'Eigenes Boot', desc: 'Fahrmodus auf dem Wasser, ab der Marina.', need: { level: 4 } },
   { id: 'pier', title: 'Leuchtender Pier', desc: 'Ein Pier mit Lichterkette in Miami Beach.', need: { area: 'sport', level: 4 } },

@@ -1,37 +1,29 @@
-// Everglades: Seen, Wasserläufe, Wege, Stege, Riedgras, Zypressen und ein Airboat.
+// Everglades: Seen, Wasserläufe, Wege, Stege und Pflanzen der typischen Lebensräume, ein Airboat, Reiher, Krokodile.
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { w, rng, CHANNELS, TRAILS } from './world3d.js';
-import { lakePolys, gladesPoly, inPoly, distLine, smoothLine } from './cityplan.js';
+import { w, TRAILS } from './world3d.js';
+import { lakePolys, inPoly, smoothLine, channelLines, buildCity } from './cityplan.js';
 import { tmp, tmpColor, geos, Instances, surfaceMaterial, facetWaterMaterial } from './shared.jsx';
 
-const GY = 0.785; // Oberkante der Everglades
+const GY = 0.65; // Oberkante des Festlands (die Everglades liegen jetzt auf gleicher Höhe wie die Stadt)
 
-/** Band entlang einer Linie (Kartenpunkte) als Dreiecksstreifen; Höhe je Punkt */
-function ribbon(line, half, yAt) {
+/** Band entlang einer Linie (Kartenpunkte); halbe Breite je Punkt (Zahl oder 3. Wert des Punkts) */
+function ribbon(line, half, y, extra = 0) {
   const pos = [], idx = [];
-  line.forEach(([x, y], i) => {
+  line.forEach((pt, i) => {
+    const [x, yy] = pt, hw = (typeof half === 'number' ? half : pt[2]) + extra;
     const [a, b] = line[Math.max(0, i - 1)], [c, d] = line[Math.min(line.length - 1, i + 1)];
     const L = Math.hypot(c - a, d - b) || 1, nx = -(d - b) / L, ny = (c - a) / L;
-    const [p, q] = w(x + nx * half, y + ny * half), [r, s] = w(x - nx * half, y - ny * half), h = yAt(x, y);
-    pos.push(p, h, q, r, h, s);
+    const [p, q] = w(x + nx * hw, yy + ny * hw), [r, s] = w(x - nx * hw, yy - ny * hw);
+    pos.push(p, y, q, r, y, s);
     if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
   });
   // Wicklung so drehen, dass die Oberseite nach oben zeigt
   if (pos.length >= 12) { const ax = pos[3] - pos[0], az = pos[5] - pos[2], bx = pos[6] - pos[0], bz = pos[8] - pos[2]; if (az * bx - ax * bz < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  // Normale nach oben erzwingen (Reihenfolge der Ecken ist je nach Richtung verschieden)
-  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   return g;
-}
-
-/** Teilt eine Linie in Stücke, die ganz in den Everglades liegen */
-function insideRuns(line, poly) {
-  const runs = []; let cur = [];
-  for (const p of line) { if (inPoly(poly, p[0], p[1])) cur.push(p); else { if (cur.length > 1) runs.push(cur); cur = []; } }
-  if (cur.length > 1) runs.push(cur);
-  return runs;
 }
 
 function shapeGeo(poly, y, grow = 1) {
@@ -39,67 +31,125 @@ function shapeGeo(poly, y, grow = 1) {
   const sh = new THREE.Shape(poly.map(([x, yy]) => { const [a, b] = w(cx + (x - cx) * grow, cy + (yy - cy) * grow); return new THREE.Vector2(a, -b); }));
   const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); return g;
 }
+const off = (m, f = -1) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f * 2; return m; };
 
-export function Glades({ mangroves = [] }) {
+export function Glades({ mangroves = [], shadow = false }) {
   const g = geos();
+  const flora = useMemo(() => buildCity().flora, []);
   const data = useMemo(() => {
-    const glades = gladesPoly(), lakes = lakePolys();
-    const lakeGeos = lakes.map(l => shapeGeo(l, GY + 0.004)), shoreGeos = lakes.map(l => shapeGeo(l, GY + 0.002, 1.14));
-    const chanLines = CHANNELS.map(c => smoothLine(c, 8));
-    const chanGeos = chanLines.flatMap(line => insideRuns(line, glades).map(run => ribbon(run, 1.5, () => GY + 0.004)));
+    const lakes = [...lakePolys(), ...flora.ponds];
+    const lakeGeos = lakes.map(l => shapeGeo(l, GY + 0.006)), shoreGeos = lakes.map(l => shapeGeo(l, GY + 0.003, 1.16));
+    const chans = channelLines();
+    const chanGeos = chans.map(c => ribbon(c, null, GY + 0.006)), bankGeos = chans.map(c => ribbon(c, null, GY + 0.003, 0.9));
     const trailLines = TRAILS.map(t => ({ ...t, line: smoothLine(t.pts, 8) }));
-    const trailGeos = trailLines.map(t => ({ kind: t.kind, geo: ribbon(t.line, t.kind === 'road' ? 1.3 : t.kind === 'board' ? 0.65 : 0.75, (x, y) => (inPoly(glades, x, y) ? GY + (t.kind === 'board' ? 0.035 : 0.007) : 0.664)) }));
+    const trailGeos = trailLines.map(t => ({ kind: t.kind, geo: ribbon(t.line, t.kind === 'road' ? 1.3 : t.kind === 'board' ? 0.65 : 0.75, GY + (t.kind === 'board' ? 0.035 : 0.012)) }));
     const posts = [];
     trailLines.filter(t => t.kind === 'board').forEach(t => t.line.forEach(([x, y], i) => { if (i % 2) return; const [a, b] = w(x, y); posts.push([a, b]); }));
-    // Riedgras, Zypressen, Seerosen
-    const r = rng(77), grass = [], cypress = [], pads = [];
-    const free = (x, y, m) => inPoly(glades, x, y) && !lakes.some(l => inPoly(l, x, y)) && chanLines.every(l => distLine(l, x, y) > 2.4 + m) && trailLines.every(t => distLine(t.line, x, y) > 1.8 + m) && Math.hypot(x - 48, y - 150) > 8;
-    for (let k = 0; k < 900 && grass.length < 520; k++) {
-      const cx = -40 + r() * 136, cy = -80 + r() * 400;
-      if (!free(cx, cy, 0)) continue;
-      for (let n = 0; n < 4; n++) { const x = cx + (r() - 0.5) * 5, y = cy + (r() - 0.5) * 5; if (free(x, y, 0)) { const [a, b] = w(x, y); grass.push([a, b, 1.3 + r() * 1.2, r() < 0.35 ? '#d8c066' : r() < 0.7 ? '#b3c45a' : '#93ad4f']); } }
-    }
-    for (let k = 0; k < 400 && cypress.length < 70; k++) { const x = -40 + r() * 136, y = -80 + r() * 400; if (free(x, y, 1)) { const [a, b] = w(x, y); cypress.push([a, b, 0.7 + r() * 0.7]); } }
-    lakes.forEach(l => { for (let k = 0; k < 40; k++) { const x = Math.min(...l.map(p => p[0])) + r() * 30, y = Math.min(...l.map(p => p[1])) + r() * 30; if (inPoly(l, x, y) && r() < 0.5) { const [a, b] = w(x, y); pads.push([a, b, 0.05 + r() * 0.05]); } } });
-    return { lakeGeos, shoreGeos, chanGeos, trailGeos, posts, grass, cypress, pads };
-  }, []);
+    // Bäume in Teile zerlegen (je Teil eine instanzierte Form)
+    const cypTiers = flora.cypress.flatMap(([x, z, h, c]) => [[x, z, h, c, 0.42, 0.25], [x, z, h, c, 0.62, 0.19], [x, z, h, c, 0.8, 0.12]]);
+    const oakCrowns = flora.oaks.flatMap(([x, z, s, k, a], i) => [[x, z, s, k, a, 0], [x + Math.cos(a) * s * 0.7, z + Math.sin(a) * s * 0.7, s * 0.8, k, a, 1], [x - Math.cos(a + 0.8) * s * 0.6, z - Math.sin(a + 0.8) * s * 0.6, s * 0.7, k, a, 2]]);
+    const moss = flora.oaks.filter(o => o[3] === 'oak').flatMap(([x, z, s, , a]) => [0, 2.1, 4.2].map(k => [x + Math.cos(a + k) * s * 0.75, z + Math.sin(a + k) * s * 0.75, s]));
+    const pineCrowns = flora.pines.flatMap(([x, z, h, a]) => [[x, z, h, 0], [x + Math.cos(a) * 0.08, z + Math.sin(a) * 0.08, h, 1], [x - Math.cos(a + 1) * 0.07, z - Math.sin(a + 1) * 0.07, h, 2]]);
+    const fans = flora.palmetto.flatMap(([x, z, s, a, c]) => [0, 1, 2, 3, 4, 5].map(k => [x, z, s, a + k * 1.05, c, k]));
+    return { lakeGeos, shoreGeos, chanGeos, bankGeos, trailGeos, posts, cypTiers, oakCrowns, moss, pineCrowns, fans };
+  }, [flora]);
   const mats = useMemo(() => ({
-    water: facetWaterMaterial('#25607a', 0.7, 6),
-    shore: surfaceMaterial('marsh', { color: '#5d6b3c' }),
-    road: surfaceMaterial('asphalt', { color: '#5c5768' }),
-    dirt: surfaceMaterial('sand', { color: '#a88b5c' }),
+    water: off(facetWaterMaterial('#2a5f6e', 0.8, 3), -2),
+    shore: off(surfaceMaterial('marsh', { color: '#6b6a40' })),
+    road: off(surfaceMaterial('asphalt', { color: '#5c5768' }), -3),
+    dirt: off(surfaceMaterial('sand', { color: '#a88b5c' }), -3),
     board: surfaceMaterial('paving', { color: '#9a7448' }),
-    grass: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }),
-    cyp: new THREE.MeshStandardMaterial({ color: '#2f5a3a', flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: '#6b5640' }),
-    pad: new THREE.MeshStandardMaterial({ color: '#4d9a4a' }),
+    plant: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }),
+    leaf: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1, side: THREE.DoubleSide }),
+    bark: new THREE.MeshStandardMaterial({ roughness: 1 }),
+    moss: new THREE.MeshStandardMaterial({ color: '#a7b39b', flatShading: true, roughness: 1 }),
+    pad: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
     post: new THREE.MeshStandardMaterial({ color: '#6b4f32' }),
+    white: new THREE.MeshStandardMaterial({ color: '#fbfbf7', roughness: 0.7 }),
+    leg: new THREE.MeshStandardMaterial({ color: '#2b2b2b' }),
+    spike: new THREE.MeshStandardMaterial({ color: '#7d5fd0', roughness: 0.8 }),
   }), []);
-  useFrame(({ clock }) => { mats.water.userData.uniforms.uTime.value = clock.elapsedTime; });
-  const blade = useMemo(() => new THREE.ConeGeometry(0.05, 0.22, 4).translate(0, 0.11, 0), []);
-  const cone = useMemo(() => new THREE.ConeGeometry(0.16, 1, 6).translate(0, 0.5, 0), []);
-  const disc = useMemo(() => new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2), []);
-  const setGrass = useMemo(() => ([x, z, s, c]) => { tmp.position.set(x, GY, z); tmp.rotation.set(0, x * 7, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s, s, s); tmpColor.set(c); }, []);
-  const setCyp = useMemo(() => ([x, z, h]) => { tmp.position.set(x, GY + 0.18, z); tmp.rotation.set(0, 0, 0); tmp.quaternion.identity(); tmp.scale.set(h * 0.8, h, h * 0.8); tmpColor.set('#ffffff'); }, []);
-  const setTrunk = useMemo(() => ([x, z, h]) => { tmp.position.set(x, GY, z); tmp.quaternion.identity(); tmp.scale.set(1, 0.2 + h * 0.1, 1); tmpColor.set('#ffffff'); }, []);
-  const setPad = useMemo(() => ([x, z, s]) => { tmp.position.set(x, GY + 0.008, z); tmp.quaternion.identity(); tmp.scale.set(s, 1, s); tmpColor.set('#ffffff'); }, []);
-  const setPost = useMemo(() => ([x, z]) => { tmp.position.set(x, GY - 0.05, z); tmp.quaternion.identity(); tmp.scale.set(0.03, 0.09, 0.03); tmpColor.set('#ffffff'); }, []);
+  // Stilles Wasser: keine Wellenbewegung (uTime bleibt 0, nur die Facetten glitzern)
+  const G = useMemo(() => ({
+    blade: new THREE.ConeGeometry(0.05, 0.22, 4).translate(0, 0.11, 0),
+    cone: new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0),
+    down: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI).translate(0, -0.5, 0),
+    fan: new THREE.CircleGeometry(1, 7, -0.55, 1.1).rotateX(-Math.PI / 2),
+    disc: new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2),
+    body: new THREE.SphereGeometry(1, 6, 4),
+  }), []);
+  const S_ = useMemo(() => ({
+    grass: ([x, z, s, c]) => { tmp.position.set(x, GY, z); tmp.rotation.set((x * 13 % 1) * 0.3, x * 7, (z * 11 % 1) * 0.3); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s, s, s); tmpColor.set(c); },
+    cypTrunk: ([x, z, h]) => { tmp.position.set(x, GY, z); tmp.quaternion.identity(); tmp.scale.set(1.4, h * 0.9, 1.4); tmpColor.set('#7a6a58'); },
+    cypTier: ([x, z, h, c, at, rr]) => { tmp.position.set(x, GY + h * at, z); tmp.rotation.set(0, x * 5, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(h * rr, h * 0.3, h * rr); tmpColor.set(c); },
+    oakTrunk: ([x, z, s, k]) => { tmp.position.set(x, GY, z); tmp.quaternion.identity(); tmp.scale.set(2.2 + s * 2, 0.28 + s * 0.4, 2.2 + s * 2); tmpColor.set(k === 'gumbo' ? '#b8664b' : '#5b4632'); },
+    oakCrown: ([x, z, s, k, a, j]) => { tmp.position.set(x, GY + 0.36 + s * 0.55 - j * 0.05, z); tmp.rotation.set(0.2 * j, a + j, 0.1); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s * 1.25, s * 0.62, s * 1.1); tmpColor.set(k === 'gumbo' ? ['#6a9a48', '#5f8f42', '#73a24f'][j] : ['#3f6e3a', '#4a7a3c', '#35603a'][j]); },
+    moss: ([x, z, s]) => { tmp.position.set(x, GY + 0.36 + s * 0.3, z); tmp.quaternion.identity(); tmp.scale.set(0.035, 0.14 + s * 0.2, 0.035); tmpColor.set('#ffffff'); },
+    shrub: ([x, z, s, c]) => { tmp.position.set(x, GY + s * 0.4, z); tmp.rotation.set(0, x * 3, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(s * 1.3, s * 0.8, s * 1.2); tmpColor.set(c); },
+    pineTrunk: ([x, z, h]) => { tmp.position.set(x, GY, z); tmp.quaternion.identity(); tmp.scale.set(0.8, h, 0.8); tmpColor.set('#7b5a3c'); },
+    pineCrown: ([x, z, h, j]) => { tmp.position.set(x, GY + h * (0.9 + j * 0.05) - j * 0.1, z); tmp.rotation.set(0.3 * j, x * 9 + j, 0); tmp.quaternion.setFromEuler(tmp.rotation); const s = 0.17 - j * 0.03; tmp.scale.set(s * 1.4, s * 0.55, s * 1.2); tmpColor.set(['#2f5a35', '#3a6b3c', '#335f37'][j]); },
+    fan: ([x, z, s, a, c, k]) => { tmp.position.set(x, GY + 0.015, z); tmp.rotation.set(0, a, 0.45 + (k % 3) * 0.25); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.setScalar(s * 0.13); tmpColor.set(c).offsetHSL(0, 0, (k % 2) * 0.04); },
+    pick: ([x, z, s, a]) => { tmp.position.set(x, GY, z); tmp.rotation.set(0, a, 0); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(0.05 * s, 0.13 * s, 0.05 * s); tmpColor.set('#3f8a3c'); },
+    spike: ([x, z, s]) => { tmp.position.set(x + 0.01, GY + 0.11 * s, z); tmp.quaternion.identity(); tmp.scale.set(0.012 * s, 0.07 * s, 0.012 * s); tmpColor.set('#ffffff'); },
+    pad: ([x, z, s, fl]) => { tmp.position.set(x, GY + 0.009, z); tmp.quaternion.identity(); tmp.scale.set(s, 1, s); tmpColor.set(fl ? '#5aa24f' : '#4d9a4a'); },
+    flower: ([x, z, s]) => { tmp.position.set(x + s * 0.3, GY + 0.014, z); tmp.quaternion.identity(); tmp.scale.set(0.018, 0.012, 0.018); tmpColor.set('#ffffff'); },
+    egBody: ([x, z, a]) => { tmp.position.set(x, GY + 0.1, z); tmp.rotation.set(0, a, 0.35); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(0.05, 0.026, 0.024); tmpColor.set('#ffffff'); },
+    egNeck: ([x, z, a]) => { tmp.position.set(x + Math.cos(a) * 0.035, GY + 0.11, z - Math.sin(a) * 0.035); tmp.rotation.set(0, a, -0.25); tmp.quaternion.setFromEuler(tmp.rotation); tmp.scale.set(0.25, 0.08, 0.25); tmpColor.set('#ffffff'); },
+    egLeg: ([x, z]) => { tmp.position.set(x, GY, z); tmp.quaternion.identity(); tmp.scale.set(0.12, 0.085, 0.12); tmpColor.set('#ffffff'); },
+    post: ([x, z]) => { tmp.position.set(x, GY - 0.05, z); tmp.quaternion.identity(); tmp.scale.set(0.03, 0.09, 0.03); tmpColor.set('#ffffff'); },
+  }), []);
+  const f = flora, d = data;
   return (
     <group>
-      {data.shoreGeos.map((geo, i) => <mesh key={'s' + i} geometry={geo} material={mats.shore} />)}
-      {data.lakeGeos.map((geo, i) => <mesh key={'l' + i} geometry={geo} material={mats.water} />)}
-      {data.chanGeos.map((geo, i) => <mesh key={'c' + i} geometry={geo} material={mats.water} />)}
-      {data.trailGeos.map((t, i) => <mesh key={'t' + i} geometry={t.geo} material={mats[t.kind]} receiveShadow />)}
-      <Instances items={data.posts} geometry={g.box} material={mats.post} set={setPost} />
-      <Instances items={data.grass} geometry={blade} material={mats.grass} set={setGrass} />
-      <Instances items={data.cypress} geometry={g.stem} material={mats.trunk} set={setTrunk} />
-      <Instances items={data.cypress} geometry={cone} material={mats.cyp} set={setCyp} />
-      <Instances items={data.pads} geometry={disc} material={mats.pad} set={setPad} />
+      {d.shoreGeos.map((geo, i) => <mesh key={'s' + i} geometry={geo} material={mats.shore} receiveShadow />)}
+      {d.bankGeos.map((geo, i) => <mesh key={'b' + i} geometry={geo} material={mats.shore} receiveShadow />)}
+      {d.lakeGeos.map((geo, i) => <mesh key={'l' + i} geometry={geo} material={mats.water} />)}
+      {d.chanGeos.map((geo, i) => <mesh key={'c' + i} geometry={geo} material={mats.water} />)}
+      {d.trailGeos.map((t, i) => <mesh key={'t' + i} geometry={t.geo} material={mats[t.kind]} receiveShadow />)}
+      <Instances items={d.posts} geometry={g.box} material={mats.post} set={S_.post} />
+      <Instances items={f.grass} geometry={G.blade} material={mats.plant} set={S_.grass} />
+      <Instances items={f.cypress} geometry={g.stem} material={mats.bark} set={S_.cypTrunk} shadow={shadow} />
+      <Instances items={d.cypTiers} geometry={G.cone} material={mats.plant} set={S_.cypTier} shadow={shadow} />
+      <Instances items={f.oaks} geometry={g.stem} material={mats.bark} set={S_.oakTrunk} shadow={shadow} />
+      <Instances items={d.oakCrowns} geometry={g.crown} material={mats.plant} set={S_.oakCrown} shadow={shadow} />
+      <Instances items={d.moss} geometry={G.down} material={mats.moss} set={S_.moss} />
+      <Instances items={f.shrubs} geometry={g.crown} material={mats.plant} set={S_.shrub} />
+      <Instances items={f.pines} geometry={g.stem} material={mats.bark} set={S_.pineTrunk} shadow={shadow} />
+      <Instances items={d.pineCrowns} geometry={g.crown} material={mats.plant} set={S_.pineCrown} shadow={shadow} />
+      <Instances items={d.fans} geometry={G.fan} material={mats.leaf} set={S_.fan} />
+      <Instances items={f.pickerel} geometry={G.cone} material={mats.plant} set={S_.pick} />
+      <Instances items={f.pickerel} geometry={G.cone} material={mats.spike} set={S_.spike} />
+      <Instances items={f.pads} geometry={G.disc} material={mats.pad} set={S_.pad} />
+      <Instances items={f.pads.filter(p => p[3])} geometry={G.body} material={mats.white} set={S_.flower} />
+      <Instances items={f.egrets} geometry={G.body} material={mats.white} set={S_.egBody} />
+      <Instances items={f.egrets} geometry={g.stem} material={mats.white} set={S_.egNeck} />
+      <Instances items={f.egrets} geometry={g.stem} material={mats.leg} set={S_.egLeg} />
       <Mangroves data={mangroves} />
       <Crocodiles />
       <Airboat />
+      <FlyingEgrets />
     </group>
   );
+}
+
+/** Ein paar Silberreiher fliegen langsame Kreise über den Sümpfen */
+function FlyingEgrets() {
+  const birds = useRef([]);
+  const list = useMemo(() => [[20, 120, 9, 0], [10, 230, 12, 2], [60, 40, 8, 4]].map(([x, y, r, p]) => ({ c: w(x, y), r: r / 8, p })), []);
+  useFrame(({ clock }) => {
+    birds.current.forEach((b, i) => {
+      if (!b) return; const L = list[i], t = clock.elapsedTime * 0.25 + L.p;
+      b.position.set(L.c[0] + Math.cos(t) * L.r, 2.1 + Math.sin(t * 2) * 0.1, L.c[1] + Math.sin(t) * L.r); b.rotation.y = -t;
+      const fl = Math.sin(clock.elapsedTime * 5 + i) * 0.5; b.children[1].rotation.z = fl; b.children[2].rotation.z = -fl;
+    });
+  });
+  return list.map((_, i) => (
+    <group key={i} ref={el => (birds.current[i] = el)}>
+      <mesh scale={[0.03, 0.03, 0.09]}><sphereGeometry args={[1, 6, 4]} /><meshStandardMaterial color="#fbfbf7" /></mesh>
+      <mesh position={[0.08, 0, 0]}><boxGeometry args={[0.16, 0.006, 0.06]} /><meshStandardMaterial color="#fbfbf7" /></mesh>
+      <mesh position={[-0.08, 0, 0]}><boxGeometry args={[0.16, 0.006, 0.06]} /><meshStandardMaterial color="#fbfbf7" /></mesh>
+    </group>
+  ));
 }
 
 /** Ein Airboat zieht Kreise auf dem großen See */

@@ -1,7 +1,7 @@
 // Stadtplan der 3D-Stadt: Straßenraster, Grundstücke, abwechslungsreiche Gebäude und Bäume.
 // Jedes Gebäude steht auf einem eigenen Grundstück innerhalb eines Blocks. Blöcke liegen zwischen
 // den Straßen, daher steht nichts auf der Straße und nichts ineinander.
-import { LAND, GLADES, BRIDGES, ISLANDS, LAKES, CHANNELS, TRAILS, S, w, rng } from './world3d.js';
+import { LAND, GLADES, BRIDGES, ISLANDS, LAKES, CHANNELS, TRAILS, S, w, rng, gladesEdge } from './world3d.js';
 
 /* ---------- Küsten als Polygone (dieselbe Catmull-Rom-Kurve wie die 3D-Extrusion) ---------- */
 function catmull(p0, p1, p2, p3, t) {
@@ -17,6 +17,25 @@ function outline(pts, n = 12) {
   out.push(pts[L - 1]);
   return out;
 }
+/** Geschlossene, rundum glatte Kurve (für Seen) */
+function loop(pts, n = 6) {
+  const out = [], L = pts.length, P = i => pts[(i + L) % L];
+  for (let i = 0; i < L; i++) for (let s = 0; s < n; s++) {
+    const t = s / n, a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
+    out.push([catmull(a[0], b[0], c[0], d[0], t), catmull(a[1], b[1], c[1], d[1], t)]);
+  }
+  return out;
+}
+/** Wie outline, aber kurze Abschnitte werden weniger fein unterteilt (spart Rechenzeit bei der welligen Küste) */
+function outlineAdaptive(pts, n = 12, step = 3) {
+  const out = [], L = pts.length, P = i => pts[Math.max(0, Math.min(L - 1, i))];
+  for (let i = 0; i < L - 1; i++) {
+    const b = P(i), c = P(i + 1), m = Math.max(1, Math.min(n, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)));
+    for (let s = 0; s < m; s++) { const t = s / m, a = P(i - 1), d = P(i + 2); out.push([catmull(a[0], b[0], c[0], d[0], t), catmull(a[1], b[1], c[1], d[1], t)]); }
+  }
+  out.push(pts[L - 1]);
+  return out;
+}
 export function inPoly(poly, x, y) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -26,8 +45,34 @@ export function inPoly(poly, x, y) {
   return inside;
 }
 let POLY;
-const polys = () => POLY || (POLY = { main: outline(LAND.mainland), glades: outline(GLADES), beach: outline(LAND.beach), key: outline(LAND.key), islands: ISLANDS.map(i => outline([...i.pts, i.pts[0]], 8)), lakes: LAKES.map(l => outline([...l, l[0]], 8)) });
+const polys = () => POLY || (POLY = { main: outlineAdaptive(LAND.mainland), glades: outlineAdaptive(GLADES), beach: outline(LAND.beach), key: outline(LAND.key), islands: ISLANDS.map(i => outline([...i.pts, i.pts[0]], 8)), lakes: LAKES.map(l => loop(l, 6)) });
 export const islandPolys = () => polys().islands;
+/** Schneller Test „auf dem Festland?“: Raster mit vorberechneten Zellen, nur Zellen an der Küste rechnen genau */
+let MAINGRID;
+const MG = { x0: -100, y0: -130, c: 2, nx: 190, ny: 250 };
+function inMain(x, y) {
+  const P = polys();
+  if (!MAINGRID) {
+    MAINGRID = new Uint8Array(MG.nx * MG.ny);
+    const pts = P.main;
+    for (let k = 0; k < pts.length; k++) {
+      const [a, b] = pts[k], [c, d] = pts[(k + 1) % pts.length], n = Math.ceil(Math.hypot(c - a, d - b) / 0.5) + 1;
+      for (let t = 0; t <= n; t++) { const px = a + (c - a) * t / n, py = b + (d - b) * t / n; const i = Math.floor((px - MG.x0) / MG.c), j = Math.floor((py - MG.y0) / MG.c); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < MG.nx && jj < MG.ny) MAINGRID[ii * MG.ny + jj] = 3; } }
+    }
+    for (let j = 0; j < MG.ny; j++) { // Zeile für Zeile: Schnittpunkte mit der Küste, dazwischen innen
+      const y = MG.y0 + (j + 0.5) * MG.c, xs = [];
+      for (let k = 0, l = pts.length - 1; k < pts.length; l = k++) { const [xi, yi] = pts[k], [xj, yj] = pts[l]; if ((yi > y) !== (yj > y)) xs.push((xj - xi) * (y - yi) / (yj - yi) + xi); }
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i < MG.nx; i++) { const q = i * MG.ny + j; if (MAINGRID[q]) continue; const x = MG.x0 + (i + 0.5) * MG.c; let c = 0; while (c < xs.length && xs[c] < x) c++; MAINGRID[q] = c % 2 ? 1 : 2; }
+    }
+  }
+  const i = Math.floor((x - MG.x0) / MG.c), j = Math.floor((y - MG.y0) / MG.c);
+  if (i < 0 || j < 0 || i >= MG.nx || j >= MG.ny) return false;
+  const v = MAINGRID[i * MG.ny + j];
+  return v === 3 ? inPoly(P.main, x, y) : v === 1;
+}
+/** Everglades = alles westlich der geschwungenen Grenze */
+const inGlades = (x, y) => x < gladesEdge(y);
 export const gladesPoly = () => polys().glades;
 export const lakePolys = () => polys().lakes;
 /** Abstand eines Punkts zu einer Linie aus Punkten */
@@ -37,11 +82,29 @@ export function distLine(line, x, y) {
   return d;
 }
 export const smoothLine = (pts, n = 8) => outline(pts, n);
+/** Wasserläufe der Everglades: geglättet und leicht geschlängelt; je Punkt [x, y, halbe Breite] (läuft an den Enden spitz aus) */
+let CHAN;
+export function channelLines() {
+  if (CHAN) return CHAN;
+  CHAN = CHANNELS.map((c, ci) => {
+    const base = outline(c, 14), out = [];
+    let len = 0; const acc = base.map((p, i) => (i ? (len += Math.hypot(p[0] - base[i - 1][0], p[1] - base[i - 1][1])) : 0));
+    base.forEach(([x, y], i) => {
+      const [a, b] = base[Math.max(0, i - 1)], [cx, cy] = base[Math.min(base.length - 1, i + 1)];
+      const L = Math.hypot(cx - a, cy - b) || 1, nx = -(cy - b) / L, ny = (cx - a) / L, s = acc[i];
+      const end = Math.min(1, s / 9, (len - s) / 9);
+      const m = Math.min(1, s / 6, (len - s) / 6) * (2.2 * Math.sin(s * 0.33 + ci) + 0.9 * Math.sin(s * 0.8 + ci * 2));
+      out.push([x + nx * m, y + ny * m, (1.0 + 0.35 * Math.sin(s * 0.17 + ci * 3)) * Math.pow(Math.max(0.05, end), 0.6) * 1.35]);
+    });
+    return out;
+  });
+  return CHAN;
+}
 const ring = (x, y, m) => [[x, y], [x - m, y - m], [x + m, y - m], [x - m, y + m], [x + m, y + m]];
 /** Liegt der Punkt (mit Abstand m) auf bebaubarem Festland, also nicht im Wasser und nicht in den Everglades? */
 export function urban(x, y, m = 0) {
   const P = polys();
-  return x >= 104 && ring(x, y, m).every(([a, b]) => inPoly(P.main, a, b) && !inPoly(P.glades, a, b));
+  return x >= 104 && ring(x, y, m).every(([a, b]) => inMain(a, b) && !inGlades(a, b));
 }
 
 /* ---------- Raster und Hauptstraßen (Kartenpunkte) ---------- */
@@ -70,7 +133,7 @@ export const PLAZA = [221, 57, 247, 83];
 export const PLAZA_GROUND = [221.3, 57.5, 246.7, 82.7];
 // Reservierte Blöcke: Baustelle, bis die Freischaltung erreicht ist
 export const RESERVED = { campus: [109, 197, 121, 209], skyline: [193, 113, 205, 125], home: [235, 228, 255, 253.5], freedom: [221, 85, 233, 97], domino: [137, 113, 149, 125], freundin: [137, 211, 149, 223], stadium: [151, 169, 176, 181] };
-export const WHEEL = [253, 117];
+export const WHEEL = [343.5, -100]; // Riesenrad am Nordende von Miami Beach (Freizeit)
 export const CLINIC = [306, 252];
 export const reservedCenter = k => { const [a, b, c, d] = RESERVED[k]; return w((a + c) / 2, (b + d) / 2); };
 export const TRACK = [318, 254];
@@ -326,7 +389,7 @@ const BEACH_E = [[351, -112], [354, -60], [352, -40], [358, 30], [366, 90], [366
 export const beachAt = (y, f) => { const a = lerpEdge(BEACH_W, y), b = lerpEdge(BEACH_E, y); return a + (b - a) * f; };
 
 let CACHE;
-const GLADE_LINES = [...CHANNELS.map(c => [outline(c, 8), 3.4]), ...TRAILS.map(t => [outline(t.pts, 8), 3])];
+const GLADE_LINES = [...channelLines().map(c => [c, 3.2]), ...TRAILS.map(t => [outline(t.pts, 8), 3])];
 const CURVE_LINES = CURVES.map(c => ({ ...c, line: outline(c.pts, 10) }));
 /** Baut den ganzen Stadtplan einmal (deterministisch) */
 export function buildCity() {
@@ -550,16 +613,18 @@ export function buildCity() {
     });
   }
 
-  // Everglades: Mangroven
+  // Everglades: Mangrovensaum an der Küste (West- und Südufer) und Sabalpalmen
   {
     const r = rng(91), P = polys();
-    for (let k = 0; k < 420; k++) {
-      const x = -40 + r() * 140, y = -80 + r() * 410;
-      if (!inPoly(P.glades, x, y) || Math.hypot(x - 48, y - 150) < 9) continue;
+    const coastal = P.main.filter(([x]) => x < 175);
+    for (let k = 0; k < 2600; k++) {
+      const x = -80 + r() * 260, y = -110 + r() * 470;
+      if (!inMain(x, y) || (x > 100 && !inGlades(x, y)) || Math.hypot(x - 48, y - 150) < 9) continue;
       if (P.lakes.some(l => inPoly(l, x, y)) || GLADE_LINES.some(([line, d]) => distLine(line, x, y) < d)) continue;
+      const dc = distLine(coastal, x, y); if (dc < 1.6) continue;
       const [wx, wz] = w(x, y);
-      if (r() < 0.4) palm(palms, wx, wz, r, 0.55 + r() * 0.35); // Sabalpalme
-      else mangroves.push([wx, wz, 0.22 + r() * 0.2, pick(r, MANGROVE), r() * Math.PI]);
+      if (dc < 9) { if (r() < 0.8) mangroves.push([wx, wz, 0.24 + r() * 0.22, pick(r, MANGROVE), r() * Math.PI]); }
+      else if (inGlades(x, y) && r() < 0.035) palm(palms, wx, wz, r, 0.55 + r() * 0.35); // einzelne Sabalpalmen
     }
   }
 
@@ -584,8 +649,110 @@ export function buildCity() {
     const side = Math.abs(Math.sin(p[8] || 0)) > 0.5, hx = (side ? p[6] : p[4]) / 2, hz = (side ? p[4] : p[6]) / 2;
     if (overStreet(p[1], p[3], hx, hz)) parts.splice(k, 1);
   }
-  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs, edges };
+  const flora = gladesFlora(parts, overStreet, palms);
+  CACHE = { parts, palms, trees, streets, minor, parks, mangroves, curbs, edges, flora };
   return CACHE;
+}
+
+/* ---------- Everglades-Pflanzen (nach den Lebensräumen des Nationalparks) ----------
+ * Sawgrass-Prärie, Zypressen-Dome (Sumpfzypressen, oft mit Teich in der Mitte), Baum-Inseln/Hammocks
+ * (Lebenseichen mit Spanischem Moos, Gumbo-Limbo, Sabalpalmen), Kiefern-Felsland (Slash Pines mit
+ * Sägepalmen) als Übergang zur Stadt, Pickerelweed und Seerosen am Wasser, Silberreiher. */
+function blob(cx, cy, r, seed) {
+  return loop(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, f = 1 + 0.22 * Math.sin(3 * a + seed) + 0.1 * Math.sin(5 * a + seed * 1.7); return [cx + Math.cos(a) * r * f, cy + Math.sin(a) * r * f * 0.85]; }), 5);
+}
+function gladesFlora(parts, overStreet, palms) {
+  const P = polys(), r = rng(123), lines = channelLines();
+  const trails = TRAILS.map(t => outline(t.pts, 8));
+  const coastal = P.main.filter(([x]) => x < 175);
+  // grobes Raster: liegt die Zelle auf Festland in den Everglades und weit genug von der Küste (Mangrovensaum)?
+  const CELL = 3, X0 = -84, Y0 = -112, NX = 76, NY = 160, grid = new Uint8Array(NX * NY);
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+    const x = X0 + (i + 0.5) * CELL, y = Y0 + (j + 0.5) * CELL;
+    if (!inMain(x, y)) continue;
+    grid[i * NY + j] = distLine(coastal, x, y) > 10 ? (inGlades(x, y) ? 2 : 1) : 0;
+  }
+  const at = (x, y) => { const i = Math.floor((x - X0) / CELL), j = Math.floor((y - Y0) / CELL); return i < 0 || j < 0 || i >= NX || j >= NY ? 0 : grid[i * NY + j]; };
+  const ponds = [];
+  const wet = (x, y, m) => P.lakes.some(l => inPoly(l, x, y)) || ponds.some(p => inPoly(p, x, y)) || lines.some(c => distLine(c, x, y) < 2.4 + m);
+  const busy = (x, y, m) => wet(x, y, m) || trails.some(l => distLine(l, x, y) < 2.2 + m) || Math.hypot(x - 48, y - 150) < 10;
+  const open = (x, y, m = 0) => at(x, y) === 2 && !busy(x, y, m);
+  const centers = [], far = (x, y, d) => centers.every(([a, b]) => Math.hypot(a - x, b - y) > d);
+
+  // Zypressen-Dome
+  const cypress = [];
+  for (let k = 0; k < 400 && centers.length < 9; k++) {
+    const x = -50 + r() * 140, y = -80 + r() * 400;
+    if (!open(x, y, 6) || !far(x, y, 24)) continue;
+    centers.push([x, y]); const R = 6 + r() * 3, pond = r() < 0.55;
+    if (pond) ponds.push(blob(x, y, 2.2 + r(), r() * 6));
+    for (let n = 0; n < 26; n++) {
+      const a = r() * Math.PI * 2, d = R * Math.sqrt(r()); if (pond && d < 3.4) continue;
+      const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d * 0.85; if (at(tx, ty) !== 2 || busy(tx, ty, 0.5)) continue;
+      const [wx, wz] = w(tx, ty); cypress.push([wx, wz, (1.55 - 0.7 * d / R) * (0.85 + r() * 0.3), pick(r, ['#7c9f4f', '#6f9447', '#87a95a', '#6a8f4a'])]);
+    }
+  }
+  // Baum-Inseln (Hammocks): tropfenförmig, in Fließrichtung (Nord nach Süd) gestreckt
+  const oaks = [], shrubs = [];
+  for (let k = 0; k < 500 && centers.length < 20; k++) {
+    const x = -50 + r() * 145, y = -80 + r() * 400;
+    if (!open(x, y, 5) || !far(x, y, 20)) continue;
+    centers.push([x, y]); const rx = 4 + r() * 3, ry = 8 + r() * 6;
+    for (let n = 0; n < 34; n++) {
+      const t = r(), a = r() * Math.PI * 2, d = Math.sqrt(r());
+      const ty = y - ry * 0.4 + t * ry * 1.4, wid = rx * (t < 0.3 ? 1 : 1 - (t - 0.3) * 1.1); // Tropfen: rund im Norden, spitz im Süden
+      const tx = x + Math.cos(a) * wid * d; if (at(tx, ty) !== 2 || busy(tx, ty, 0.3)) continue;
+      const [wx, wz] = w(tx, ty), edge = d > 0.8;
+      if (edge) { shrubs.push([wx, wz, 0.1 + r() * 0.08, pick(r, ['#4f7d3a', '#5d8a40', '#456f35'])]); continue; }
+      const q = r();
+      if (q < 0.22) palm(palms, wx, wz, r, 0.6 + r() * 0.4); // Sabalpalme
+      else oaks.push([wx, wz, 0.24 + r() * 0.16, q < 0.42 ? 'gumbo' : 'oak', r() * Math.PI * 2]);
+    }
+  }
+  // Kiefern-Felsland mit Sägepalmen: Übergang zwischen Stadt und Everglades
+  const KEEPR = KEEP;
+  const pines = [], palmetto = [];
+  const solids = parts.filter(p => ['tw', 'gl', 'sf', 'hw', 'tc', 'iw', 'cy', 'bx'].includes(p[0]) && p[2] <= B0 + 0.04);
+  const clearCity = (x, y) => {
+    if (!inMain(x, y) || wet(x, y, 0.5) || trails.some(l => distLine(l, x, y) < 2.4) || KEEPR.some(k => inRect(k, x, y))) return false;
+    const [wx, wz] = w(x, y);
+    if (overStreet(wx, wz, 0.14, 0.14)) return false;
+    return !solids.some(p => Math.abs(p[1] - wx) < p[4] / 2 + 0.2 && Math.abs(p[3] - wz) < p[6] / 2 + 0.2);
+  };
+  for (let k = 0; k < 2600; k++) {
+    const y = -100 + r() * 440, e = gladesEdge(y), x = e - 26 + r() * 46, d = x - e; // d < 0: Everglades, d > 0: Stadtseite
+    const dens = d < -14 ? 0.3 : d < 4 ? 0.75 : 0.75 * (1 - (d - 4) / 16);
+    if (r() > dens || at(x, y) === 0 || !clearCity(x, y) || !far(x, y, 9)) continue;
+    const [wx, wz] = w(x, y);
+    if (r() < (d < -6 ? 0.22 : 0.1)) pines.push([wx, wz, 1.1 + r() * 0.6, r() * Math.PI * 2]);
+    else palmetto.push([wx, wz, 0.7 + r() * 0.6, r() * Math.PI * 2, pick(r, ['#7f9a4f', '#93a85a', '#6e8c45'])]);
+  }
+  // Sawgrass-Prärie
+  const grass = [];
+  for (let k = 0; k < 4200 && grass.length < 6400; k++) {
+    const cx = -60 + r() * 165, cy = -95 + r() * 430;
+    if (!open(cx, cy, 0) || !far(cx, cy, 7)) continue;
+    for (let n = 0; n < 5; n++) { const x = cx + (r() - 0.5) * 4, y = cy + (r() - 0.5) * 4; if (at(x, y) === 2) { const [a, b] = w(x, y); grass.push([a, b, 0.8 + r() * 0.9, r() < 0.35 ? '#c9b866' : r() < 0.7 ? '#a3b757' : '#86a24e']); } }
+  }
+  // Am Wasser: Pickerelweed, Silberreiher, Seerosen
+  const pickerel = [], egrets = [], pads = [];
+  const shores = [...P.lakes, ...ponds].map(l => ({ l, c: [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length] }));
+  shores.forEach(({ l, c }) => l.forEach(([x, y], i) => {
+    const ox = x + (x - c[0]) * 0.1 + (r() - 0.5), oy = y + (y - c[1]) * 0.1 + (r() - 0.5);
+    if (r() < 0.45) { const [a, b] = w(ox, oy); pickerel.push([a, b, 0.7 + r() * 0.6, r() * 6]); }
+    if (r() < 0.06) { const [a, b] = w(x + (x - c[0]) * 0.02, y + (y - c[1]) * 0.02); egrets.push([a, b, r() * Math.PI * 2]); }
+  }));
+  lines.forEach(c => c.forEach(([x, y, h], i) => {
+    if (i % 3 || h < 0.5) return; const sd = r() < 0.5 ? 1 : -1, j = Math.min(c.length - 1, i + 1), dx = c[j][0] - x, dy = c[j][1] - y, L = Math.hypot(dx, dy) || 1;
+    const ox = x - dy / L * sd * (h + 1.2), oy = y + dx / L * sd * (h + 1.2);
+    if (r() < 0.5) { const [a, b] = w(ox, oy); pickerel.push([a, b, 0.6 + r() * 0.5, r() * 6]); }
+    if (r() < 0.08) { const [a, b] = w(x - dy / L * sd * h * 0.7, y + dx / L * sd * h * 0.7); egrets.push([a, b, r() * Math.PI * 2]); }
+  }));
+  P.lakes.forEach(l => {
+    const xs = l.map(p => p[0]), ys = l.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), dx = Math.max(...xs) - x0, dy = Math.max(...ys) - y0;
+    for (let k = 0; k < 60; k++) { const x = x0 + r() * dx, y = y0 + r() * dy; if (inPoly(l, x, y) && r() < 0.5) { const [a, b] = w(x, y); pads.push([a, b, 0.05 + r() * 0.05, r() < 0.25]); } }
+  });
+  return { cypress, oaks, shrubs, pines, palmetto, grass, pickerel, egrets, pads, ponds };
 }
 
 /* ---------- Fahrmodus: wo darf der Roller fahren, wo das Boot? ---------- */
@@ -598,6 +765,7 @@ export function buildingSolids(city) {
   out.push([ax + 0.235, az + 0.25, 0.27, 1.06], [ax - 0.62, az + 1.275, 0.53, 0.25], [ax - 0.4, az - 1.25, 0.64, 0.31], [ax + 0.85, az - 1.2, 0.15, 0.11], [ax + 1.22, az, 0.06, 1.6]);
   const [fx, fz] = reservedCenter('freundin'); out.push([fx - 0.05, fz - 0.05, 0.5, 0.42]);
   const [tx, tz] = reservedCenter('freedom'); out.push([tx, tz + 0.1, 0.52, 0.47]);
+  const [wx, wz] = w(...WHEEL); out.push([wx, wz, 0.36, 0.5]); // Riesenrad (Stützen)
   for (const k of ['campus', 'skyline']) { const [cx, cz] = reservedCenter(k); out.push([cx, cz, 0.62, 0.62]); }
   const [sx, sz] = reservedCenter('stadium'); out.push([sx, sz - 0.55, 1.36, 0.14]);
   const [kx, kz] = w(...CLINIC); out.push([kx, kz, 0.36, 0.36]);
@@ -647,14 +815,14 @@ export function makeDriveRules(city) {
     return Math.abs(dx * g.c + dz * g.s) <= g.hl && Math.abs(-dx * g.s + dz * g.c) <= g.hw;
   }));
   const onBridge = (x, z) => segs.some(g => g.bridge && Math.abs((x - g.x) * g.c + (z - g.z) * g.s) <= g.hl && Math.abs(-(x - g.x) * g.s + (z - g.z) * g.c) <= g.hw);
-  const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inPoly(P.main, mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= PORT[0] + 2 && mx <= PORT[2] - 2 && my >= PORT[1] + 2 && my <= PORT[3]);
+  const land = (mx, my) => P.islands.some(pl => inPoly(pl, mx, my)) || inMain(mx, my) || inPoly(P.beach, mx, my) || inPoly(P.key, mx, my) || (mx >= PORT[0] + 2 && mx <= PORT[2] - 2 && my >= PORT[1] + 2 && my <= PORT[3]);
   const DR = dockRects();
   const onDock = (x, z, m = 0) => DR.some(([a, b, hx, hz]) => Math.abs(x - a) < hx + m && Math.abs(z - b) < hz + m);
   const onWater = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !onDock(x, z, 0.03) && ring(mx, my, 1.5).every(([a, b]) => !land(a, b)) && Math.abs(mx) < 900; };
   // Roller: überall auf Land (auch abseits der Straßen) und auf Brücken, aber nicht durch Häuser
   const onLand = (x, z) => { const mx = x * S + 200, my = z * S + 150; return !blocked(x, z) && (land(mx, my) || onBridge(x, z) || onDock(x, z)); };
   /** Bodenhöhe für den Roller: Everglades liegen etwas höher */
-  const groundY = (x, z) => (onBridge(x, z) ? 0.67 : onDock(x, z) && !land(x * S + 200, z * S + 150) ? 0.36 : inPoly(P.glades, x * S + 200, z * S + 150) ? 0.79 : 0.67);
+  const groundY = (x, z) => (onBridge(x, z) ? 0.67 : onDock(x, z) && !land(x * S + 200, z * S + 150) ? 0.36 : 0.67);
   /** Passt das Fahrzeug (Länge len, Breite wid) mit Richtung h an diese Stelle? Prüft Bug, Heck und beide Seiten. */
   const fits = (x, z, h, len, wid, boat) => {
     const c = Math.cos(h), s = -Math.sin(h), ok = boat ? onWater : onLand;
@@ -732,7 +900,7 @@ export function roadGraph(city) {
 /** Uferlinie: größtes x (Kartenpunkte) zwischen x0 und x1 auf Höhe y, das noch auf dem Festland liegt */
 export function shoreX(y, x0, x1) {
   const P = polys(); let last = x0;
-  for (let x = x0; x <= x1; x += 0.2) { if (inPoly(P.main, x, y)) last = x; else if (x > last + 1) break; }
+  for (let x = x0; x <= x1; x += 0.2) { if (inMain(x, y)) last = x; else if (x > last + 1) break; }
   return last;
 }
 let DOCKS;

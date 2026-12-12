@@ -67,7 +67,7 @@ export const PLACES = [
   { id: 'grove',    name: 'Deine Wohnung',   sub: 'Coconut Grove',  area: 'privat',     x: 246, y: 243 },
   { id: 'freundin', name: 'Rita', sub: 'Coral Gables', area: 'freundin', x: 143, y: 217 },
   { id: 'stadium',  name: 'Sport',           sub: 'Sport & Gesundheit', area: 'sport',      x: 163, y: 175 },
-  { id: 'beach',    name: 'Freizeit',        sub: 'Miami Beach',    area: 'freizeit',   x: 341, y: -82 },
+  { id: 'beach',    name: 'Freizeit',        sub: 'Miami Beach',    area: 'freizeit',   x: 343, y: -97 },
   { id: 'glades',   name: 'Everglades',      sub: 'Geheime Hütte',  area: null,         x: 48,  y: 150 },
   { id: 'port',     name: 'Hafen',           sub: 'Sonderaufträge', area: null,         x: 200, y: -100 },
 ];

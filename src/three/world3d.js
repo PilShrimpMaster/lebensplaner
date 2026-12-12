@@ -6,14 +6,44 @@ import { isOverdue } from '../logic/game.js';
 export const S = 8; // Kartenpunkte pro Welteinheit
 export const w = (x, y) => [(x - 200) / S, (y - 150) / S]; // -> [x, z]
 
-// Küstenlinien als Punktfolgen (werden zu weichen Kurven)
+/** Unregelmäßige Küste: Abschnitte, für die ok(x, y) gilt, werden fein unterteilt und wellig nach außen/innen verschoben */
+function roughen(pts, ok, step = 7, seed = 1) {
+  const out = []; let s = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    out.push([x1, y1]);
+    if (!ok(x1, y1) || !ok(x2, y2)) { s += L; continue; }
+    const n = Math.max(1, Math.round(L / step)), nx = (y2 - y1) / L, ny = -(x2 - x1) / L;
+    for (let k = 1; k < n; k++) {
+      const t = k / n, ss = s + L * t, f = Math.sin(Math.PI * t) ** 0.5; // an den Stützpunkten unverändert
+      const d = f * (3.6 * Math.sin(ss * 0.085 + seed) + 2.2 * Math.sin(ss * 0.21 + seed * 2.3) + 1.1 * Math.sin(ss * 0.47 + seed * 0.7));
+      out.push([x1 + (x2 - x1) * t + nx * d, y1 + (y2 - y1) * t + ny * d]);
+    }
+    s += L;
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/** Ostgrenze der Everglades (Kartenpunkte): geschwungen, damit der Übergang zur Stadt keine gerade Kante ist.
+ *  Dieselbe Formel steht im Boden-Shader (shared.jsx, SURF.land). */
+export const gladesEdge = y => 99 + 6 * Math.sin(y * 0.045 + 0.7) + 3.5 * Math.sin(y * 0.11 + 2.1) + 2 * Math.sin(y * 0.23);
+
+// Küstenlinien als Punktfolgen (werden zu weichen Kurven). Der Osten (Stadt, Wache, Wohnung, Brücken) bleibt fest,
+// der Westen und Süden mit den Everglades ist unregelmäßig mit Buchten und Landzungen.
+const MAIN_BASE = [
+  [-58, -40], [-40, -78], [-6, -92], [30, -86], [70, -100], [120, -97], [180, -96], [262, -95], [258, -60], [256, 20], [250, 60], [262, 100],
+  [252, 150], [244, 195], [256, 240], [246, 280], [238, 326], [170, 336], [124, 340], [92, 330], [58, 346], [20, 332], [-20, 324], [-46, 300],
+  [-42, 266], [-66, 232], [-56, 192], [-74, 152], [-60, 112], [-72, 72], [-54, 32], [-70, -4], [-58, -40],
+];
 export const LAND = {
-  mainland: [[-50, -70], [40, -94], [262, -95], [258, -60], [256, 20], [250, 60], [262, 100], [252, 150], [244, 195], [256, 240], [246, 280], [238, 326], [170, 336], [60, 336], [-30, 318], [-56, 120]],
+  mainland: roughen(MAIN_BASE, x => x < 168, 7, 1.3),
   beach: [[341, -122], [331, -108], [334, -60], [338, 20], [346, 80], [352, 130], [346, 196], [356, 204], [366, 150], [366, 90], [358, 30], [354, -60], [351, -108]],
   key: [[300, 244], [306, 234], [322, 230], [338, 238], [342, 252], [332, 264], [312, 266], [302, 258]],
   port: [[192, -110], [260, -110], [260, -86], [192, -86]], // Containerhafen am Nordrand
 };
-export const GLADES = [[-44, -60], [40, -84], [80, -70], [96, -20], [94, 60], [96, 150], [84, 210], [92, 270], [80, 326], [-24, 310], [-48, 120]];
+// Everglades: alles westlich der geschwungenen Grenze (reicht über die Küste hinaus; Festland wird zusätzlich geprüft)
+export const GLADES = [[-150, -160], ...Array.from({ length: 87 }, (_, i) => { const y = -160 + i * 6; return [gladesEdge(y), y]; }), [-150, 356]];
 
 export const BRIDGES = [
   { from: [248, 112], to: [350, 106], cars: 6 }, // Causeway: Calle Ocho bis zur Uferstraße von Miami Beach
@@ -27,24 +57,38 @@ export const ISLANDS = [
   { id: 'fisher', pts: [[300, 162], [312, 157], [326, 160], [330, 170], [318, 178], [302, 175]] },
 ];
 
-// Everglades: Seen, Wasserläufe und Wege (Kartenpunkte)
+// Everglades: Seen (natürliche, unregelmäßige Umrisse), Wasserläufe (Sloughs) und Wege (Kartenpunkte)
+function lake(cx, cy, rx, ry, seed, rot = 0) {
+  return Array.from({ length: 18 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 2, f = 1 + 0.2 * Math.sin(3 * a + seed) + 0.12 * Math.sin(5 * a + seed * 2.1) + 0.06 * Math.sin(8 * a + seed * 0.4);
+    const x = Math.cos(a) * rx * f, y = Math.sin(a) * ry * f;
+    return [cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)];
+  });
+}
 export const LAKES = [
-  [[8, 50], [22, 44], [36, 50], [38, 62], [24, 70], [8, 64]],
-  [[58, 120], [70, 116], [80, 124], [78, 136], [64, 138], [56, 130]],
-  [[-8, 210], [10, 202], [30, 208], [32, 224], [12, 232], [-6, 224]],
-  [[50, 262], [62, 258], [70, 266], [64, 276], [52, 274]],
-  [[26, 166], [34, 162], [40, 168], [36, 176], [27, 175]],
+  lake(22, 57, 16, 10, 1.1, 0.4),
+  lake(68, 128, 11, 8, 2.7, -0.6),
+  lake(12, 217, 18, 11, 0.4, 0.2),
+  lake(60, 267, 9, 7, 4.1, 0.9),
+  lake(33, 169, 7, 6, 3.3, 0),
+  lake(-30, 140, 9, 14, 5.2, 0.3),
+  lake(-12, -40, 12, 7, 0.9, -0.3),
 ];
+// Wasserläufe: Stützpunkte; sie werden geglättet, schlängeln sich (meander) und laufen an den Enden spitz aus
 export const CHANNELS = [
-  [[60, -66], [48, -40], [40, -10], [30, 20], [24, 46]],
-  [[34, 66], [44, 86], [54, 104]],
-  [[66, 138], [60, 156], [40, 168]],
-  [[30, 174], [22, 190], [14, 204]],
-  [[12, 230], [26, 250], [52, 266]],
-  [[-4, 224], [-20, 250], [-34, 280], [-40, 300]],
+  [[52, -76], [40, -56], [24, -48], [2, -42]],
+  [[-4, -36], [14, -14], [30, 14], [24, 46]],
+  [[34, 64], [46, 86], [58, 104], [66, 122]],
+  [[64, 136], [56, 152], [40, 166]],
+  [[30, 176], [22, 192], [14, 206]],
+  [[18, 228], [32, 248], [54, 262]],
+  [[-4, 226], [-16, 252], [-26, 280], [-34, 304]],
+  [[62, 276], [70, 298], [66, 322]],
+  [[12, 62], [-6, 92], [-22, 118], [-28, 128]],
+  [[-30, 154], [-28, 180], [-8, 206]],
 ];
 export const TRAILS = [
-  { pts: [[97, 112], [80, 112], [50, 112], [20, 112], [-20, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
+  { pts: [[97, 112], [80, 112], [50, 112], [20, 112], [-10, 112], [-40, 112]], kind: 'road' },   // Tamiami Trail durch die Glades
   { pts: [[50, 112], [52, 128], [48, 142]], kind: 'dirt' },                            // Weg zur Hütte
   { pts: [[44, 156], [40, 162], [34, 166]], kind: 'board' },                           // Steg zum kleinen See
   { pts: [[80, 112], [76, 90], [60, 70], [38, 60]], kind: 'dirt' },

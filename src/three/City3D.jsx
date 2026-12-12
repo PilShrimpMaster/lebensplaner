@@ -207,16 +207,17 @@ function Water({ color, night, onClick }) {
 function BeachSlopes() {
   const geo = useMemo(() => {
     const pos = [], col = [], idx = [];
-    const rows = [[-3.2, 0.655, '#f3e2b4'], [0.6, 0.6, '#ecd49c'], [9, 0.24, '#d9bb7c'], [17, 0.06, '#b99a63']]; // Abstand (Kartenpunkte), Höhe, Farbe
+    const rows = [[-3.2, 0.656, '#f3e2b4'], [0.4, 0.654, '#f0dcab'], [2.8, 0.575, '#ecd49c'], [9, 0.26, '#d9bb7c'], [17, 0.06, '#b99a63']]; // deckt die Uferkante ab, damit der Strand flach ins Wasser läuft // Abstand (Kartenpunkte), Höhe, Farbe
     const c = new THREE.Color();
     for (const run of beachRuns()) {
       const base = pos.length / 3, n = run.length;
       run.forEach(([x, y, nx, ny], i) => {
         const fade = Math.min(1, i / 5, (n - 1 - i) / 5); // an den Enden sanft auslaufen
         for (const [d, h, cc] of rows) {
-          const dd = d > 1 ? 0.6 + (d - 0.6) * (0.15 + 0.85 * fade) : d;
+          // An den Enden wird der Strand schmaler, bleibt aber in der Höhe am Wasser (sonst schwebt der Rand)
+          const dd = d > 1 ? 0.4 + (d - 0.4) * (0.08 + 0.92 * fade) : d;
           const [wx, wz] = w(x + nx * dd, y + ny * dd);
-          pos.push(wx, d > 1 ? 0.6 - (0.6 - h) * (0.3 + 0.7 * fade) : h, wz); c.set(cc); col.push(c.r, c.g, c.b);
+          pos.push(wx, h, wz); c.set(cc); col.push(c.r, c.g, c.b);
         }
       });
       const R = rows.length;
@@ -550,13 +551,6 @@ function Headquarters({ night }) {
       <mesh position={[-0.05, 5.64, 0.1]}><boxGeometry args={[0.89, 0.08, 1.14]} /><meshStandardMaterial color="#ffffff" /></mesh>
       <mesh position={[-0.12, 5.84, 0.1]}><boxGeometry args={[0.42, 0.3, 0.4]} /><meshStandardMaterial color="#e5e7eb" /></mesh>
       <mesh position={[0.18, 6.1, 0.35]}><boxGeometry args={[0.03, 0.5, 0.03]} /><meshStandardMaterial color="#9ca3af" /></mesh>
-      {/* Lichtmasten auf dem Sockel */}
-      {[[0.62, 0.95], [0.62, 1.45], [-0.62, 1.45], [-0.62, 0.95]].map(([px, pz], i) => (
-        <group key={i} position={[px, 1.04, pz]}>
-          <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.025, 0.6, 0.025]} /><meshStandardMaterial color="#9ca3af" /></mesh>
-          <mesh position={[0, 0.62, 0]} material={mats.lamp}><boxGeometry args={[0.12, 0.05, 0.06]} /></mesh>
-        </group>
-      ))}
       {/* Eingang zur Stadtseite */}
       <mesh position={[-0.82, 0.2, 0]}><boxGeometry args={[0.05, 0.4, 0.6]} /><meshStandardMaterial color="#1b2340" /></mesh>
       <mesh position={[-0.95, 0.42, 0]}><boxGeometry args={[0.3, 0.04, 0.8]} /><meshStandardMaterial color="#ffffff" /></mesh>
@@ -707,7 +701,23 @@ function Storm({ pos, level }) {
   );
 }
 
-export const labelHeight = (place, active) => (active ? (place.id === 'hq' ? 7.0 : 3.2) + 1.5 : place.id === 'hq' ? 6.6 : 2.2);
+/** Ein paar Low-Poly-Schönwetterwolken ziehen langsam von West nach Ost */
+function FairClouds({ night }) {
+  const ref = useRef();
+  const list = useMemo(() => { const r = rng(404); return Array.from({ length: 8 }, (_, i) => ({ x: -40 + r() * 80, z: i % 2 ? -34 - r() * 10 : 34 + r() * 10, y: 9 + r() * 4, s: 0.6 + r() * 0.6, v: 0.12 + r() * 0.1, puffs: Array.from({ length: 4 + Math.floor(r() * 3) }, (_, k) => [(k - 2) * 0.9 + r() * 0.4, r() * 0.4, (r() - 0.5) * 0.9, 0.7 + r() * 0.6]) })); }, []);
+  const geo = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, transparent: true, opacity: 0.92 }), []);
+  useEffect(() => { mat.color.set(night > 0.5 ? '#6b6f8f' : '#ffffff'); mat.opacity = 0.92 - night * 0.4; }, [night, mat]);
+  useFrame((_, dt) => { ref.current?.children.forEach((g, i) => { g.position.x += list[i].v * dt; if (g.position.x > 45) g.position.x = -45; }); });
+  return (
+    <group ref={ref}>
+      {list.map((c, i) => <group key={i} position={[c.x, c.y, c.z]} scale={c.s}>{c.puffs.map(([x, y, z, r], k) => <mesh key={k} geometry={geo} material={mat} position={[x, y, z]} scale={[r * 1.2, r * 0.75, r]} />)}</group>)}
+    </group>
+  );
+}
+
+/** Namen stehen immer direkt über ihrem Gebäude, egal ob Aufgaben fällig sind */
+export const labelHeight = place => (place.id === 'hq' ? 6.6 : place.id === 'beach' ? 3.35 : 2.2);
 
 /** Projiziert die Ortsnamen jedes Bild auf den Bildschirm (ein gemeinsames DOM-Overlay statt vieler Portale) */
 function LabelProjector({ labels, stats }) {
@@ -717,7 +727,7 @@ function LabelProjector({ labels, stats }) {
     PLACES.forEach((p, i) => {
       const el = labels.current[i]; if (!el) return;
       const [x, z] = w(p.x, p.y);
-      v.set(x, labelHeight(p, stats[p.id].due > 0), z).project(camera);
+      v.set(x, labelHeight(p), z).project(camera);
       const hidden = v.z > 1;
       el.style.transform = `translate(-50%, -50%) translate(${(v.x * 0.5 + 0.5) * size.width}px, ${(-v.y * 0.5 + 0.5) * size.height}px)`;
       el.style.visibility = hidden ? 'hidden' : 'visible';
@@ -828,10 +838,9 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <directionalLight position={sun} intensity={m.sunIntensity} color={m.sun} castShadow={quality === 'high'}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={36} shadow-camera-bottom={-36} shadow-bias={-0.0004} shadow-normalBias={0.02} />
       <Water color={m.water} night={m.night} onClick={() => onSelect(null)} />
-      <Land points={LAND.mainland} color="#8fc860" kind="grass" />
-      <Land points={GLADES} color="#4f8f58" height={0.08} y={0.55} kind="marsh" />
+      <Land points={LAND.mainland} color="#ffffff" kind="land" />
       {ISLANDS.map(i => <Land key={i.id} points={[...i.pts, i.pts[0]]} color={i.id === 'fisher' ? '#9ed36a' : '#a7d86f'} kind="grass" />)}
-      <Glades mangroves={city.mangroves} />
+      <Glades mangroves={city.mangroves} shadow={shadow} />
       <Land points={LAND.beach} color="#f1dca6" />
       <Land points={LAND.key} color="#eedaa6" />
       <BeachSlopes />
@@ -849,6 +858,7 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <Headquarters night={m.night} />
       <Docks />
       <Landmarks night={m.night} />
+      <FairClouds night={m.night} />
       <HomeApartment night={m.night} />
       <Lighthouse night={m.night} />
       <Hut glow={glow} />

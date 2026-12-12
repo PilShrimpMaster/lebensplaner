@@ -168,7 +168,21 @@ float pNoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 
   return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), u.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), u.x), u.y); }
 float pFbm(vec2 p) { float v = 0.0, a = 0.5; for (int k = 0; k < 4; k++) { v += a * pNoise(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }
 `;
+const lin = h => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 const SURF = {
+  // Festland: Gras der Stadt geht über trockenes Präriegras/Kiefernboden in den Sumpf der Everglades über.
+  // Grenze = gladesEdge() aus world3d.js (Kartenpunkte: x = P.x * 8 + 200, y = P.y * 8 + 150), mit Rauschen ausgefranst.
+  land: `vec2 M = vec2(P.x * 8.0 + 200.0, P.y * 8.0 + 150.0);
+    float edge = 99.0 + 6.0 * sin(M.y * 0.045 + 0.7) + 3.5 * sin(M.y * 0.11 + 2.1) + 2.0 * sin(M.y * 0.23);
+    float n = pFbm(P * 0.7), n2 = pFbm(P * 0.45 + 7.0), m2 = pFbm(P * 1.6 + 3.0), g = pHash(floor(P * 30.0));
+    float d = M.x - edge + (pFbm(P * 0.9 + 11.0) - 0.5) * 16.0;
+    vec3 grass = ${lin('#8fc860')} * (mix(vec3(0.74, 0.88, 0.72), vec3(1.12, 1.1, 0.86), n));
+    vec3 dry = mix(${lin('#b9b46a')}, ${lin('#9fae5c')}, n2) * (0.92 + 0.16 * m2);
+    vec3 marsh = mix(${lin('#4a7f55')}, ${lin('#a99f5a')}, smoothstep(0.3, 0.78, n2)) * (0.88 + 0.22 * m2);
+    marsh = mix(marsh, ${lin('#3d6a5a')}, smoothstep(0.62, 0.8, pFbm(P * 0.3 + 21.0)) * 0.7); // nasse, dunkle Stellen
+    vec3 col = mix(marsh, dry, smoothstep(-10.0, 2.0, d));
+    col = mix(col, grass, smoothstep(2.0, 12.0, d));
+    diffuseColor.rgb = col + 0.05 * (g - 0.5);`,
   sand: `float n = pFbm(P * 0.9); float g = pHash(floor(P * 36.0));
     diffuseColor.rgb *= 0.86 + 0.22 * n + 0.07 * (g - 0.5);`,
   grass: `float n = pFbm(P * 0.7); float g = pHash(floor(P * 30.0));

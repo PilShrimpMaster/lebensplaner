@@ -58,30 +58,6 @@ function Track() {
   );
 }
 
-/* ---------- Hubschrauber auf der Wache ---------- */
-function Heli() {
-  const [x, z] = w(PLACES[0].x, PLACES[0].y);
-  const rotor = useRef();
-  useFrame((_, dt) => { if (rotor.current) rotor.current.rotation.y += dt * 9; });
-  return (
-    <group position={[x, 1.65, z - 1.1]}>
-      <mesh position={[0, 0.005, 0]}><cylinderGeometry args={[0.5, 0.5, 0.02, 24]} /><meshStandardMaterial color="#334155" /></mesh>
-      <mesh position={[-0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
-      <mesh position={[0.12, 0.02, 0]}><boxGeometry args={[0.05, 0.01, 0.4]} /><meshStandardMaterial color="#ffd166" /></mesh>
-      <mesh position={[0, 0.02, 0]}><boxGeometry args={[0.24, 0.01, 0.05]} /><meshStandardMaterial color="#ffd166" /></mesh>
-      <group position={[0, 0.16, 0]} rotation={[0, 0.6, 0]}>
-        <mesh><boxGeometry args={[0.42, 0.2, 0.2]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
-        <mesh position={[0.18, 0.02, 0]}><boxGeometry args={[0.1, 0.14, 0.16]} /><meshStandardMaterial color="#9fe8ff" /></mesh>
-        <mesh position={[-0.38, 0.04, 0]}><boxGeometry args={[0.4, 0.05, 0.05]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
-        <group ref={rotor} position={[0, 0.14, 0]}>
-          <mesh><boxGeometry args={[0.9, 0.01, 0.05]} /><meshStandardMaterial color="#111827" /></mesh>
-          <mesh><boxGeometry args={[0.05, 0.01, 0.9]} /><meshStandardMaterial color="#111827" /></mesh>
-        </group>
-      </group>
-    </group>
-  );
-}
-
 /* ---------- Baustellen, Campusturm, Wolkenkratzer ---------- */
 function Construction({ k, tall }) {
   const [x, z] = reservedCenter(k);
@@ -159,7 +135,6 @@ export function Extras({ unlocked, night }) {
       {u('lamps') && <Lamps night={night} />}
       {u('umbrellas') && <Umbrellas />}
       {u('track') && <Track />}
-      {u('heli') && <Heli />}
       {u('campus') ? <Campus night={night} /> : <Construction k="campus" />}
       {u('skyline') ? <Skyline night={night} /> : <Construction k="skyline" tall />}
       {u('pier') && <Pier night={night} />}

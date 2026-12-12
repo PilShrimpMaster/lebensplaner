@@ -63,6 +63,53 @@ function FerrisWheel({ night }) {
   );
 }
 
+/* ---------- Freizeit an der Promenade von Miami Beach: Holzdeck, Beachvolleyball, Kioske, Bänke ---------- */
+function Leisure({ night }) {
+  const at = (x, y) => w(x, y);
+  const lamp = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
+  useEffect(() => { lamp.color.set('#fff3c4').multiplyScalar(0.5 + night * 2.4); }, [night, lamp]);
+  const [dx, dz] = at(WHEEL[0] - 0.5, WHEEL[1]);
+  const [vx, vz] = at(344.5, -88.5);
+  const kiosks = [[338.6, -93, '#ff8fab', '#ffd166'], [338.6, -87, '#35e0ff', '#ffffff'], [338.6, -106, '#ffd166', '#e63946']];
+  const benches = [-110, -104, -96, -90, -84].map(y => at(336.9, y));
+  return (
+    <group>
+      {/* Holzdeck unter dem Riesenrad, verbunden mit der Uferstraße */}
+      <Box p={[dx, B0 + 0.06, dz]} s={[0.95, 0.03, 2.3]} c="#b08a5a" receiveShadow />
+      <Box p={[dx - 0.62, B0 + 0.06, dz]} s={[0.4, 0.028, 0.5]} c="#b08a5a" receiveShadow />
+      {[-1.1, 1.1].map(o => <Box key={o} p={[dx + 0.42, B0 + 0.12, dz + o * 0.95]} s={[0.04, 0.1, 0.04]} c="#7a5a3a" />)}
+      {/* Beachvolleyball-Feld */}
+      <group position={[vx, B0 + 0.055, vz]}>
+        <Box p={[0, 0, 0]} s={[0.46, 0.012, 0.86]} c="#f6e3b0" receiveShadow />
+        {[[0, -0.42, 0.46, 0.012], [0, 0.42, 0.46, 0.012], [-0.225, 0, 0.012, 0.86], [0.225, 0, 0.012, 0.86]].map(([x, z, sx, sz], i) => <Box key={i} p={[x, 0.008, z]} s={[sx, 0.004, sz]} c="#1d4ed8" />)}
+        {[-0.26, 0.26].map(x => <Box key={x} p={[x, 0.1, 0]} s={[0.015, 0.2, 0.015]} c="#e5e7eb" />)}
+        <Box p={[0, 0.16, 0]} s={[0.52, 0.06, 0.004]} c="#f8fafc" />
+        <mesh position={[0.1, 0.05, 0.2]}><sphereGeometry args={[0.025, 8, 6]} /><meshStandardMaterial color="#facc15" /></mesh>
+      </group>
+      {/* Kioske mit gestreiftem Dach */}
+      {kiosks.map(([x, y, c1, c2], i) => { const [kx, kz] = at(x, y); return (
+        <group key={i} position={[kx, B0 + 0.05, kz]}>
+          <Box p={[0, 0.1, 0]} s={[0.24, 0.2, 0.2]} c="#ffffff" castShadow />
+          <Box p={[-0.121, 0.11, 0]} s={[0.004, 0.08, 0.15]} c="#1f2937" />
+          <Box p={[-0.04, 0.24, 0]} s={[0.36, 0.025, 0.26]} c={c1} rotation={[0, 0, 0.18]} castShadow />
+          <Box p={[-0.04, 0.255, 0]} s={[0.36, 0.006, 0.08]} c={c2} rotation={[0, 0, 0.18]} />
+          <Box p={[0.02, 0.32, 0]} s={[0.12, 0.05, 0.01]} c={c1} m={i === 1 ? lamp : undefined} />
+          {[-0.08, 0.08].map(o => <Box key={o} p={[-0.2, 0.04, o]} s={[0.05, 0.08, 0.05]} c="#94a3b8" />)}
+        </group>
+      ); })}
+      {/* Bänke und Laternen an der Promenade */}
+      {benches.map(([bx, bz], i) => (
+        <group key={i} position={[bx, B0 + 0.05, bz]}>
+          <Box p={[0, 0.04, 0]} s={[0.05, 0.015, 0.16]} c="#8b5e3c" />
+          <Box p={[0.025, 0.07, 0]} s={[0.01, 0.05, 0.16]} c="#8b5e3c" />
+          <Box p={[0, 0.25, 0.14]} s={[0.015, 0.5, 0.015]} c="#334155" />
+          <Box p={[0, 0.5, 0.14]} s={[0.05, 0.03, 0.05]} c="#fff3c4" m={lamp} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
 /* ---------- Domino-Park in Little Havana ---------- */
 function DominoPark() {
   const [x, z] = reservedCenter('domino');
@@ -123,6 +170,7 @@ export function Landmarks({ night }) {
       <Clinic night={night} />
       <FreedomTower night={night} />
       <FerrisWheel night={night} />
+      <Leisure night={night} />
       <DominoPark />
       <LifeguardTowers />
       <GirlfriendHouse night={night} />
