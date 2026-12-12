@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, TiltShift2, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { PLACES, AREAS } from '../logic/world.js';
 import { LAND, GLADES, BRIDGES, ISLANDS, HUT, w, rng, buildContainers, moodAt, sunPos } from './world3d.js';
@@ -132,8 +132,8 @@ function Streets({ city }) {
   const g = geos();
   const disc = useMemo(() => { const d = new THREE.CircleGeometry(1, 14); d.rotateX(-Math.PI / 2); return d; }, []);
   const mats = useMemo(() => ({
-    minor: surfaceMaterial('asphalt', { color: '#5d606b', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    major: surfaceMaterial('asphalt', { color: '#4b4e59', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    minor: surfaceMaterial('asphalt', { color: '#4a4d57', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    major: surfaceMaterial('asphalt', { color: '#3c3f49', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     walk: surfaceMaterial('paving', { color: '#d9d6de', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     line: new THREE.MeshBasicMaterial({ color: '#f4f4f4', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     park: surfaceMaterial('grass', { color: '#6fbf73', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -496,8 +496,11 @@ function Traffic({ night }) {
     return o;
   };
   const tmpP = useMemo(() => ({ x: 0, z: 0, ang: 0 }), []), tmpQ = useMemo(() => ({ x: 0, z: 0, ang: 0 }), []);
+  const acc = useRef(0);
   useFrame((_, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.1);
+    // Zeitraffer wie bei Tilt-Shift-Aufnahmen: Fahrzeuge springen in kleinen Schritten (8 pro Sekunde), die Kamera bleibt flüssig
+    acc.current += Math.min(dtRaw, 0.1); if (acc.current < TIMELAPSE) return;
+    const dt = acc.current * 1.5; acc.current = 0;
     cars.forEach((c, i) => {
       const m = refs.current[i]; if (!m) return;
       c.s += c.speed * dt;
@@ -543,12 +546,14 @@ function Truck({ color, night }) {
   );
 }
 
+const TIMELAPSE = 1 / 8;
 function Boats() {
   const refs = useRef([]);
   const paths = useMemo(() => [{ c: w(284, 200), r: 2.4, s: 0.12 }, { c: w(292, 56), r: 1.8, s: -0.09 }, { c: w(300, 214), r: 1.4, s: 0.15 }], []);
   useFrame(({ clock }) => {
+    const t = Math.floor(clock.elapsedTime / TIMELAPSE) * TIMELAPSE * 1.5; // Zeitraffer-Schritte
     refs.current.forEach((m, i) => {
-      if (!m) return; const p = paths[i]; const a = clock.elapsedTime * p.s + i * 2;
+      if (!m) return; const p = paths[i]; const a = t * p.s + i * 2;
       m.position.set(p.c[0] + Math.cos(a) * p.r, HULL_Y + Math.sin(clock.elapsedTime * 2 + i) * 0.012, p.c[1] + Math.sin(a) * p.r);
       m.rotation.y = -a - (p.s > 0 ? Math.PI / 2 : -Math.PI / 2);
     });
@@ -959,9 +964,10 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
 
   return (
     <>
-      <hemisphereLight args={['#fff8ec', '#8a7a62', m.ambient]} />
-      <ambientLight intensity={0.25 + m.night * 0.35} color={m.night > 0.5 ? '#8f87ff' : '#ffffff'} />
-      <directionalLight position={sun} intensity={m.sunIntensity} color={m.sun} castShadow={quality === 'high'}
+      {/* Tilt-Shift-Licht: harte Sonne, niedrige Himmelsfüllung (blaue Schatten) mit warmem Bodenlicht */}
+      <hemisphereLight args={['#bcd6ff', '#c49a6c', m.ambient * 0.8]} />
+      <ambientLight intensity={0.14 + m.night * 0.4} color={m.night > 0.5 ? '#8f87ff' : '#dbe8ff'} />
+      <directionalLight position={sun} intensity={m.sunIntensity * 1.2} color={m.sun} castShadow={quality === 'high'}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={36} shadow-camera-bottom={-36} shadow-bias={-0.0004} shadow-normalBias={0.02} />
       <Water key={lite ? 'lite' : 'full'} color={m.water} night={m.night} onClick={() => onSelect(null)} lite={lite} />
       <Land points={LAND.mainland} color="#ffffff" kind="land" height={0.65} bevel={false} />
@@ -1005,8 +1011,12 @@ function Scene({ hour, stats, selected, onSelect, storms, alarm, glow, quality, 
       <LabelProjector labels={labels} stats={stats} />
       {quality === 'high' && (
         <EffectComposer multisampling={0}>
+          {/* Tilt-Shift: nur ein waagerechtes Band in der Bildmitte ist scharf, darüber und darunter verschwimmt alles wie bei einem Modell */}
+          <TiltShift2 blur={0.2} taper={0.55} start={[0, 0.5]} end={[1, 0.5]} samples={12} />
+          <HueSaturation saturation={0.3 - m.night * 0.25} />
+          <BrightnessContrast brightness={0.01} contrast={0.1} />
           <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.35 + m.night * 0.9} />
-          <Vignette offset={0.35} darkness={0.45} />
+          <Vignette offset={0.3} darkness={0.55} />
         </EffectComposer>
       )}
     </>
